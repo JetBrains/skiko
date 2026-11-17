@@ -402,15 +402,22 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
 napi_value PollEvents(napi_env env, napi_callback_info info) {
     if (presentationWindow == nullptr) return ToBool(env, false);
 
-    size_t argc = 1;
-    napi_value args[1];
+    size_t argc = 2;
+    napi_value args[2];
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
 
     napi_value eventCallback = nullptr;
+    napi_value resizeCallback = nullptr;
     if (argc >= 1) {
         napi_valuetype argType;
         if (napi_typeof(env, args[0], &argType) == napi_ok && argType == napi_function) {
             eventCallback = args[0];
+        }
+    }
+    if (argc >= 2) {
+        napi_valuetype argType;
+        if (napi_typeof(env, args[1], &argType) == napi_ok && argType == napi_function) {
+            resizeCallback = args[1];
         }
     }
 
@@ -424,6 +431,28 @@ napi_value PollEvents(napi_env env, napi_callback_info info) {
              event.window.windowID == SDL_GetWindowID(presentationWindow) &&
              event.window.event == SDL_WINDOWEVENT_CLOSE)) {
             presentationOpen = false;
+        } else if (event.type == SDL_WINDOWEVENT &&
+                   event.window.windowID == SDL_GetWindowID(presentationWindow) &&
+                   (event.window.event == SDL_WINDOWEVENT_RESIZED ||
+                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
+            int32_t width = event.window.data1;
+            int32_t height = event.window.data2;
+            int pixelWidth = 0;
+            int pixelHeight = 0;
+            SDL_GL_GetDrawableSize(presentationWindow, &pixelWidth, &pixelHeight);
+
+            if (resizeCallback != nullptr) {
+                double dpr = (width > 0) ? (static_cast<double>(pixelWidth) / width) : 1.0;
+
+                napi_value jsArgs[5];
+                napi_create_int32(env, width, &jsArgs[0]);
+                napi_create_int32(env, height, &jsArgs[1]);
+                napi_create_double(env, dpr, &jsArgs[2]);
+                napi_create_int32(env, pixelWidth, &jsArgs[3]);
+                napi_create_int32(env, pixelHeight, &jsArgs[4]);
+
+                napi_call_function(env, global, resizeCallback, 5, jsArgs, nullptr);
+            }
         } else if (eventCallback != nullptr) {
             if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
                 // 1: Press, 2: Release
@@ -458,6 +487,8 @@ napi_value PollEvents(napi_env env, napi_callback_info info) {
                 uint32_t type = 6;
                 int32_t mouseX = 0, mouseY = 0;
                 SDL_GetMouseState(&mouseX, &mouseY);
+                int32_t x = mouseX;
+                int32_t y = mouseY;
                 double scrollDeltaX = static_cast<double>(event.wheel.x);
                 double scrollDeltaY = static_cast<double>(event.wheel.y);
                 if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
@@ -467,8 +498,8 @@ napi_value PollEvents(napi_env env, napi_callback_info info) {
 
                 napi_value jsArgs[6];
                 napi_create_uint32(env, type, &jsArgs[0]);
-                napi_create_int32(env, mouseX, &jsArgs[1]);
-                napi_create_int32(env, mouseY, &jsArgs[2]);
+                napi_create_int32(env, x, &jsArgs[1]);
+                napi_create_int32(env, y, &jsArgs[2]);
                 napi_create_uint32(env, 0, &jsArgs[3]);
                 napi_create_double(env, scrollDeltaX, &jsArgs[4]);
                 napi_create_double(env, scrollDeltaY, &jsArgs[5]);
@@ -488,6 +519,34 @@ napi_value SetWindowTitle(napi_env env, napi_callback_info info) {
         SDL_SetWindowTitle(presentationWindow, String(env, args[0]).c_str());
     }
     return Undefined(env);
+}
+
+napi_value GetWindowSize(napi_env env, napi_callback_info info) {
+    if (presentationWindow == nullptr) return Undefined(env);
+    int width = 0, height = 0;
+    SDL_GetWindowSize(presentationWindow, &width, &height);
+    napi_value result;
+    napi_create_object(env, &result);
+    napi_value w, h;
+    napi_create_int32(env, width, &w);
+    napi_create_int32(env, height, &h);
+    napi_set_named_property(env, result, "width", w);
+    napi_set_named_property(env, result, "height", h);
+    return result;
+}
+
+napi_value GetDrawableSize(napi_env env, napi_callback_info info) {
+    if (presentationWindow == nullptr) return Undefined(env);
+    int width = 0, height = 0;
+    SDL_GL_GetDrawableSize(presentationWindow, &width, &height);
+    napi_value result;
+    napi_create_object(env, &result);
+    napi_value w, h;
+    napi_create_int32(env, width, &w);
+    napi_create_int32(env, height, &h);
+    napi_set_named_property(env, result, "width", w);
+    napi_set_named_property(env, result, "height", h);
+    return result;
 }
 
 struct CanvasLayout {
@@ -695,6 +754,46 @@ napi_value DestroyContext(napi_env env, napi_callback_info info) {
     if (currentContextId == contextId) currentContextId = 0;
     CGLSetCurrentContext(nullptr);
     CGLDestroyContext(target.context);
+
+    return Undefined(env);
+}
+
+napi_value ResizeContext(napi_env env, napi_callback_info info) {
+    napi_value args[3];
+    size_t argc = 3;
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 3) return Undefined(env);
+
+    const uint32_t contextId = U32(env, args[0]);
+    const int newWidth = I32(env, args[1]);
+    const int newHeight = I32(env, args[2]);
+
+    auto found = renderTargets.find(contextId);
+    if (found == renderTargets.end() || newWidth <= 0 || newHeight <= 0) {
+        return Undefined(env);
+    }
+
+    RenderTarget& target = found->second;
+    if (target.width == newWidth && target.height == newHeight) {
+        return Undefined(env);
+    }
+
+    target.width = newWidth;
+    target.height = newHeight;
+
+    CGLSetCurrentContext(target.context);
+
+    glBindTexture(GL_TEXTURE_2D, target.color);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8,
+                 newWidth, newHeight, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+
+    glBindRenderbuffer(GL_RENDERBUFFER, target.depthStencil);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8,
+                          newWidth, newHeight);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
+    glViewport(0, 0, target.width, target.height);
 
     return Undefined(env);
 }
@@ -913,11 +1012,14 @@ napi_value Initialize(
         {"createWindow", nullptr, CreateWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"pollEvents", nullptr, PollEvents, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setWindowTitle", nullptr, SetWindowTitle, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"getWindowSize", nullptr, GetWindowSize, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"getDrawableSize", nullptr, GetDrawableSize, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"present", nullptr, Present, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"destroyWindow", nullptr, DestroyWindow, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createContext", nullptr, CreateContext, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"makeContextCurrent", nullptr, MakeContextCurrent, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"destroyContext", nullptr, DestroyContext, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"resizeContext", nullptr, ResizeContext, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"attachWasmRuntime", nullptr, AttachWasmRuntime, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getGLFunction", nullptr, GetSkiaGLFunction, nullptr, nullptr, nullptr, napi_default, nullptr},
         #include "native-gl-special-exports.inc"
