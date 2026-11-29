@@ -8,6 +8,7 @@ import org.jetbrains.skiko.wasm.EmscriptenWebGLContextAttributes
 import org.jetbrains.skiko.wasm.createWebGLContext
 import org.khronos.webgl.WebGLRenderingContext
 import org.w3c.dom.HTMLCanvasElement
+import org.w3c.dom.events.Event
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsNumber
 import kotlin.js.toInt
@@ -86,6 +87,8 @@ actual open class SkiaLayer {
     }
 
     actual fun detach() {
+        removeContextLossListeners?.invoke()
+        removeContextLossListeners = null
         state?.dispose()
         state = null
         htmlCanvas = null
@@ -103,6 +106,8 @@ actual open class SkiaLayer {
         get() = this.htmlCanvas
 
     private var htmlCanvas: HTMLCanvasElement? = null
+
+    private var removeContextLossListeners: (() -> Unit)? = null
 
     /**
      * Initializes the [CanvasRenderer] and events listeners.
@@ -128,7 +133,7 @@ actual open class SkiaLayer {
         val sampleCount: Int =
             currentGLContext(GL)?.getParameter(WebGLRenderingContext.SAMPLES)?.unsafeCast<JsNumber>()?.toInt() ?: 0
 
-        state = object : CanvasRenderer(
+        val renderer = object : CanvasRenderer(
             contextPointer = contextPointer,
             width = htmlCanvas.width,
             height = htmlCanvas.height,
@@ -139,6 +144,30 @@ actual open class SkiaLayer {
                 val currentNanos = currentTimestamp * 1_000_000
                 renderDelegate?.onRender(canvas!!, width, height, currentNanos.toLong())
             }
+        }
+        state = renderer
+        removeContextLossListeners = listenForContextLoss(htmlCanvas, renderer)
+    }
+
+    /**
+     * Keeps [renderer] working across WebGL context losses of [canvas].
+     *
+     * @return removes the listeners
+     */
+    private fun listenForContextLoss(canvas: HTMLCanvasElement, renderer: CanvasRenderer): () -> Unit {
+        val onLost: (Event) -> Unit = { event ->
+            // The browser only restores the context if the default is prevented.
+            event.preventDefault()
+            renderer.onContextLost()
+        }
+        val onRestored: (Event) -> Unit = {
+            renderer.onContextRestored(createWebGLContext(canvas, requestEmscriptenWebGLContextAttributes))
+        }
+        canvas.addEventListener("webglcontextlost", onLost)
+        canvas.addEventListener("webglcontextrestored", onRestored)
+        return {
+            canvas.removeEventListener("webglcontextlost", onLost)
+            canvas.removeEventListener("webglcontextrestored", onRestored)
         }
     }
 

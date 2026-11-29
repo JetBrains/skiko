@@ -16,10 +16,12 @@ import kotlin.js.js
  *
  * After initialization [needRedraw] can be used to schedule a call to [drawFrame].
  * [drawFrame] has to be implemented to perform the actual drawing on [canvas].
+ *
+ * The owner of the canvas reports a lost WebGL context with [onContextLost] and [onContextRestored].
  */
 @InternalSkikoApi
 abstract class CanvasRenderer(
-    private val contextPointer: NativePointer,
+    private var contextPointer: NativePointer,
     width: Int,
     height: Int,
     requestedSampleCount: Int = 1, // it must be the actual sampling from the current webgl context.
@@ -37,7 +39,8 @@ abstract class CanvasRenderer(
     var isDisposed: Boolean = false
         private set
 
-    private val context: DirectContext
+    private var context: DirectContext
+    private var isContextLost = false
     private var surface: Surface? = null
     private var renderTarget: BackendRenderTarget? = null
 
@@ -56,7 +59,7 @@ abstract class CanvasRenderer(
 
     private val requestAnimationFrameCallback: (timestamp: Double) -> Unit = callback@{ timestamp ->
         redrawScheduled = false
-        if (isDisposed) return@callback
+        if (isDisposed || isContextLost) return@callback
 
         GL.makeContextCurrent(contextPointer)
         // `clear` and `resetMatrix` make canvas not accumulate previous effects
@@ -110,7 +113,37 @@ abstract class CanvasRenderer(
         if (width == this.width && height == this.height) return
         this.width = width
         this.height = height
+        // While the context is lost, onContextRestored creates the surface at this size.
+        if (!isContextLost) initCanvas()
+    }
+
+    /**
+     * Call when the canvas loses its WebGL context. Frames are skipped until [onContextRestored].
+     */
+    fun onContextLost() {
+        check(!isDisposed) { "CanvasRenderer is disposed" }
+        isContextLost = true
+        // The GPU resources are gone already, Skia must not make GL calls for them.
+        context.abandon()
+    }
+
+    /**
+     * Creates a new [DirectContext] and surface, and redraws. Resources created on the previous
+     * [DirectContext], such as textures, can't be used with the new one.
+     *
+     * @param contextPointer a new Emscripten handle for the restored context: Emscripten enables
+     * extensions once per handle, and a restored context has none enabled.
+     */
+    fun onContextRestored(contextPointer: NativePointer) {
+        check(!isDisposed) { "CanvasRenderer is disposed" }
+        this.contextPointer = contextPointer
+        GL.makeContextCurrent(contextPointer)
+        val abandoned = context
+        context = DirectContext.makeGL()
+        abandoned.close()
+        isContextLost = false
         initCanvas()
+        needRedraw()
     }
 
     /**
