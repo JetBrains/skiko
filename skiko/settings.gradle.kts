@@ -28,6 +28,10 @@ val supportGpuProviders = System.getProperty("idea.active")?.toBoolean() == true
     "skiko.native.ios.arm64.enabled",
     "skiko.native.ios.simulatorArm64.enabled",
     "skiko.native.ios.x64.enabled",
+    "skiko.native.tvos.enabled",
+    "skiko.native.tvos.arm64.enabled",
+    "skiko.native.tvos.simulatorArm64.enabled",
+    "skiko.native.tvos.x64.enabled",
 ).any { providers.gradleProperty(it).orNull == "true" }
 if (supportGpuProviders) {
     include("skiko-gpu")

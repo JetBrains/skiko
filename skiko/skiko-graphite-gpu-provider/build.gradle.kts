@@ -2,7 +2,7 @@
 
 import org.jetbrains.compose.internal.publishing.MavenCentralProperties
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
-import org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.skiko.build.configuration.configureKotlinCompilerOptions
 import org.jetbrains.skiko.build.configuration.configureSignAndPublishDependencies
 import org.jetbrains.skiko.build.context.SkikoModuleKind
@@ -12,6 +12,9 @@ import org.jetbrains.skiko.build.context.supportNativeIosArm64
 import org.jetbrains.skiko.build.context.supportNativeIosSimulatorArm64
 import org.jetbrains.skiko.build.context.supportNativeIosX64
 import org.jetbrains.skiko.build.context.supportNativeMac
+import org.jetbrains.skiko.build.context.supportNativeTvosArm64
+import org.jetbrains.skiko.build.context.supportNativeTvosSimulatorArm64
+import org.jetbrains.skiko.build.context.supportNativeTvosX64
 import org.jetbrains.skiko.build.cpp.findWindowsSdkPaths
 import org.jetbrains.skiko.build.publishing.declarePublications
 import org.jetbrains.skiko.build.utils.SkikoArtifacts
@@ -66,6 +69,15 @@ kotlin {
     if (supportNativeIosX64) {
         iosX64()
     }
+    if (supportNativeTvosArm64) {
+        tvosArm64()
+    }
+    if (supportNativeTvosSimulatorArm64) {
+        tvosSimulatorArm64()
+    }
+    if (supportNativeTvosX64) {
+        tvosX64()
+    }
 
     sourceSets.commonMain.dependencies {
         implementation(kotlin("stdlib"))
@@ -88,8 +100,10 @@ if (skiko.isTeamcityCIBuild || mavenCentral.signArtifacts) {
 
 configureKotlinCompilerOptions()
 
-tasks.withType<KotlinNativeCompile>().configureEach {
-    if (name.startsWith("compileKotlinIos") || name.startsWith("compileKotlinMacos")) {
-        compilerOptions.moduleName.set("${project.group}:skiko-gpu-provider")
+kotlin.targets.withType<KotlinNativeTarget>().configureEach {
+    if (konanTarget.family.isAppleFamily) {
+        compilations.getByName("main").compileTaskProvider.configure {
+            compilerOptions.moduleName.set("${project.group}:skiko-gpu-provider")
+        }
     }
 }
