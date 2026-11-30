@@ -2,7 +2,7 @@
 
 import org.jetbrains.compose.internal.publishing.MavenCentralProperties
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
-import org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.skiko.build.configuration.configureKotlinCompilerOptions
 import org.jetbrains.skiko.build.configuration.configureSignAndPublishDependencies
 import org.jetbrains.skiko.build.context.SkikoModuleKind
@@ -100,8 +100,10 @@ if (skiko.isTeamcityCIBuild || mavenCentral.signArtifacts) {
 
 configureKotlinCompilerOptions()
 
-tasks.withType<KotlinNativeCompile>().configureEach {
-    if (name.startsWith("compileKotlinIos") || name.startsWith("compileKotlinMacos") || name.startsWith("compileKotlinTvos")) {
-        compilerOptions.moduleName.set("${project.group}:skiko-gpu-provider")
+kotlin.targets.withType<KotlinNativeTarget>().configureEach {
+    if (konanTarget.family.isAppleFamily) {
+        compilations.getByName("main").compileTaskProvider.configure {
+            compilerOptions.moduleName.set("${project.group}:skiko-gpu-provider")
+        }
     }
 }
