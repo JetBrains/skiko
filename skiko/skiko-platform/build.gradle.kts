@@ -297,9 +297,6 @@ if (supportWeb) {
     }
 
     skikoPlatformProjectContext.androidMainSourceSet?.dependencies {
-        if (!supportAwt) {
-            api(ganeshProject)
-        }
         implementation(libs.coroutines.android)
     }
 
