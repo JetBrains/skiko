@@ -215,7 +215,7 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
                 "-s", "MODULARIZE=1",
                 "-s", "EXPORT_ES6=1",
                 "-s", "EXPORT_NAME=loadSkikoWASM",
-                "-s", "EXPORTED_RUNTIME_METHODS=\"[GL, wasmExports, loadDynamicLibrary, LDSO, HEAPU8]\"",
+                "-s", "EXPORTED_RUNTIME_METHODS=\"[GL, wasmExports, loadWebAssemblyModule, preloadedWasm, loadDynamicLibrary, LDSO, HEAPU8]\"",
                 "-s", "STACK_SIZE=1048576", // 1 MB
                 "--bind",
             )
