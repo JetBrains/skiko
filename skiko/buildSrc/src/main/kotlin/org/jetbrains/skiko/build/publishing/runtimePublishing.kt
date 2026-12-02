@@ -46,8 +46,8 @@ data class JvmRuntimePublicationFamily(
 
 private val desktopRuntimeTargets = listOf(
     OS.MacOS to Arch.X64, OS.MacOS to Arch.Arm64,
-    OS.Linux to Arch.X64, OS.Linux to Arch.Arm64,
-    OS.Windows to Arch.X64, OS.Windows to Arch.Arm64,
+    OS.Linux to Arch.X86, OS.Linux to Arch.X64, OS.Linux to Arch.Arm64,
+    OS.Windows to Arch.X86, OS.Windows to Arch.X64, OS.Windows to Arch.Arm64,
 )
 
 private fun additionalRuntimeDetails(configuration: Configuration): Triple<String, OS, Arch> = Triple(
@@ -416,6 +416,7 @@ private fun Project.configureAwtRuntimeJarPublication(
                 MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
                 objects.named(
                     when (arch) {
+                        Arch.X86 -> MachineArchitecture.X86
                         Arch.X64 -> MachineArchitecture.X86_64
                         Arch.Arm64 -> MachineArchitecture.ARM64
                         else -> error("Unsupported desktop runtime architecture: $arch")
