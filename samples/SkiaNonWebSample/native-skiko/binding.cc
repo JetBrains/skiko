@@ -393,7 +393,12 @@ napi_value CreateWindow(napi_env env, napi_callback_info info) {
         return nullptr;
     }
 
-    SDL_GL_SetSwapInterval(1);
+    int swap_interval = 0;
+    const char* swap_env = std::getenv("SKIKO_SDL_SWAP_INTERVAL");
+    if (swap_env != nullptr) {
+        swap_interval = std::atoi(swap_env);
+    }
+    SDL_GL_SetSwapInterval(swap_interval);
     glGenFramebuffers(1, &presentationReadFramebuffer);
     presentationOpen = true;
     return Undefined(env);
