@@ -15,7 +15,7 @@ fun Project.registerAdditionalLibraries(
 ): List<AdditionalRuntimeLibrary> {
     val angleTag = property("dependencies.angle") as String
     return listOfNotNull(
-        if (supportAwt && targetOs == OS.Windows) {
+        if (supportAwt && targetOs == OS.Windows && targetArch in setOf(Arch.X64, Arch.Arm64)) {
             registerAdditionalRuntimeLibrary(
                 targetOs = targetOs,
                 targetArch = targetArch,

@@ -272,10 +272,14 @@ fun SkikoProjectContext.createCompileJvmBindingsTask(
         OS.Linux -> {
             includeHeadersNonRecursive(jdkHome.resolve("include/linux"))
             includeHeadersNonRecursive(runPkgConfig("dbus-1"))
-            val archFlags = if (targetArch == Arch.Arm64) arrayOf(
-                // Always inline atomics for ARM64 to prevent linking incompatibility issues after updating GCC to 10
-                "-mno-outline-atomics",
-            ) else arrayOf()
+            val archFlags = when (targetArch) {
+                Arch.X86 -> arrayOf("-m32")
+                Arch.Arm64 -> arrayOf(
+                    // Always inline atomics for ARM64 to prevent linking incompatibility issues after updating GCC to 10
+                    "-mno-outline-atomics",
+                )
+                else -> emptyArray()
+            }
             osFlags = arrayOf(
                 *buildType.clangFlags,
                 "-DGL_GLEXT_PROTOTYPES",
@@ -295,7 +299,11 @@ fun SkikoProjectContext.createCompileJvmBindingsTask(
             includeHeadersNonRecursive(skiaDir.resolve("third_party/externals/angle2/include"))
             includeHeadersNonRecursive(skiaDir.resolve("include/gpu"))
             includeHeadersNonRecursive(skiaDir.resolve("src/gpu"))
-            val targetArgs = if (targetArch == Arch.Arm64) arrayOf("/clang:--target=arm64-windows") else arrayOf()
+            val targetArgs = when (targetArch) {
+                Arch.X86 -> arrayOf("/clang:--target=i686-pc-windows-msvc")
+                Arch.Arm64 -> arrayOf("/clang:--target=arm64-windows")
+                else -> emptyArray()
+            }
             osFlags = arrayOf(
                 "/nologo",
                 *buildType.winCompilerFlags,
@@ -543,6 +551,7 @@ fun SkikoProjectContext.createLinkJvmBindings(
                 addAll(
                     arrayOf(
                         "-shared",
+                        *if (targetArch == Arch.X86) arrayOf("-m32") else emptyArray(),
                         "-Wl,-soname,\$ORIGIN/${libOutputFileName.get()}",
                         // `libstdc++.so.6.*` binaries are forward-compatible and used from GCC 3.4 to 16+,
                         // so do not use `-static-libstdc++` to avoid issues with complex setup.
@@ -577,6 +586,7 @@ fun SkikoProjectContext.createLinkJvmBindings(
                     arrayOf(
                         "/NOLOGO",
                         "/DLL",
+                        *if (targetArch == Arch.X86) arrayOf("/MACHINE:X86") else emptyArray(),
                         "Advapi32.lib",
                         "gdi32.lib",
                         "Dwmapi.lib",
@@ -722,6 +732,8 @@ fun SkikoProjectContext.maybeSignOrSealTask(
         when (targetArch) {
             Arch.X64 -> sealer.set(toolsDir.file("sealer-x64"))
             Arch.Arm64 -> sealer.set(toolsDir.file("sealer-arm64"))
+            // No 32-bit sealer is shipped; keep x86 builds unsealed.
+            Arch.X86 -> Unit
             else -> error("Unexpected combination of '$targetArch' and '$targetOs'")
         }
     }

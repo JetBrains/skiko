@@ -11,13 +11,16 @@ actual val hostOs: OS by lazy {
     }
 }
 
-actual val hostArch: Arch by lazy {
-    val osArch = System.getProperty("os.arch")
+internal fun archForJvm(osArch: String): Arch =
     when (osArch) {
+        "x86", "i386", "i486", "i586", "i686" -> Arch.X86
         "x86_64", "amd64" -> Arch.X64
         "aarch64" -> Arch.Arm64
         else -> throw Error("Unknown arch $osArch")
     }
+
+actual val hostArch: Arch by lazy {
+    archForJvm(System.getProperty("os.arch"))
 }
 
 actual val hostId by lazy {

@@ -137,6 +137,23 @@ jobs:
               publishToMavenLocal
 
       - uses: ./.github/actions/docker-skiko-run
+        name: 'Validate Linux x86 AWT Runtime Publications'
+        with:
+          image_name: linux-compat
+          target_arch: x86
+          command: |
+            ./gradlew -p skiko --no-daemon --stacktrace \
+              -Pskiko.awt.enabled=true \
+              -Pskiko.arch="${SKIKO_ARCH}" \
+              :compileKotlinAwt \
+              :compileTestKotlinAwt \
+              :runtime-publications:generatePomFileForSkikoJvmRuntimeLinuxX86Publication \
+              :runtime-publications:generatePomFileForSkikoPlatformJvmRuntimeLinuxX86Publication \
+              :runtime-publications:generatePomFileForSkikoGaneshJvmRuntimeLinuxX86Publication \
+              :runtime-publications:generatePomFileForSkikoGraphiteJvmRuntimeLinuxX86Publication \
+              :runtime-publications:generatePomFileForSkikoSkottieJvmRuntimeLinuxX86Publication
+
+      - uses: ./.github/actions/docker-skiko-run
         name: 'Publish Native Maven Local'
         with:
           image_name: linux-amd64
@@ -322,6 +339,20 @@ jobs:
             -Pskiko.awt.enabled=true \
             -Pskiko.arch=arm64 \
             publishSkikoJvmRuntimeWindowsArm64PublicationToMavenLocal
+
+      - shell: bash
+        name: 'Validate Windows x86 AWT Runtime Publications'
+        run: |
+          ./gradlew -p skiko --no-daemon --stacktrace \
+            -Pskiko.awt.enabled=true \
+            -Pskiko.arch=x86 \
+            :compileKotlinAwt \
+            :compileTestKotlinAwt \
+            :runtime-publications:generatePomFileForSkikoJvmRuntimeWindowsX86Publication \
+            :runtime-publications:generatePomFileForSkikoPlatformJvmRuntimeWindowsX86Publication \
+            :runtime-publications:generatePomFileForSkikoGaneshJvmRuntimeWindowsX86Publication \
+            :runtime-publications:generatePomFileForSkikoGraphiteJvmRuntimeWindowsX86Publication \
+            :runtime-publications:generatePomFileForSkikoSkottieJvmRuntimeWindowsX86Publication
 
       - shell: bash
         name: 'Check AWT Sample'
