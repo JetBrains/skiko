@@ -34,6 +34,9 @@ prebuilt archives do not include x86; these commands build the matching Skia
 libraries from source for local Maven publication. The optional Windows ANGLE
 runtime currently has no x86 package, so x86 builds use the standard renderer
 backends and do not publish an ANGLE runtime variant.
+These x86 artifacts are not included in the shared all-platform runtime or
+release downloads; use the architecture-specific artifact published to Maven
+Local until CI publishes x86 binaries.
 
 ## API documentation
 

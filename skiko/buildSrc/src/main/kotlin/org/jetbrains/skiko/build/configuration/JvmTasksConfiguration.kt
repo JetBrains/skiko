@@ -732,6 +732,8 @@ fun SkikoProjectContext.maybeSignOrSealTask(
         when (targetArch) {
             Arch.X64 -> sealer.set(toolsDir.file("sealer-x64"))
             Arch.Arm64 -> sealer.set(toolsDir.file("sealer-arm64"))
+            // No 32-bit sealer is shipped; keep x86 builds unsealed.
+            Arch.X86 -> Unit
             else -> error("Unexpected combination of '$targetArch' and '$targetOs'")
         }
     }

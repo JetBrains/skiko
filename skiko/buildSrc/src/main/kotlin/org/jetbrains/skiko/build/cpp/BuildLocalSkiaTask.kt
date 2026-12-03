@@ -85,7 +85,9 @@ abstract class BuildLocalSkiaTask : DefaultTask() {
                 "--skia-dir", ".",
                 "--target", target.id,
                 "--machine", machine.id,
-                "--build-type", type.id
+                "--build-type", type.id,
+                "--gpu-as-extension",
+                "--enable-graphite"
             )
 
             logger.lifecycle("Archiving ${machine.id}...")

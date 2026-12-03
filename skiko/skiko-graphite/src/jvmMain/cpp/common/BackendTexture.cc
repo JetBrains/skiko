@@ -1,4 +1,5 @@
 #include <jni.h>
+#include "jni_helpers.h"
 
 #include "include/gpu/graphite/BackendTexture.h"
 #if defined(SK_METAL)
@@ -48,7 +49,7 @@ Java_org_jetbrains_skia_gpu_graphite_BackendTextureKt__1nMakeVulkan(
             textureInfo,
             static_cast<VkImageLayout>(imageLayout),
             static_cast<uint32_t>(queueFamilyIndex),
-            reinterpret_cast<VkImage>(static_cast<uintptr_t>(imagePtr)),
+            fromJavaHandle<VkImage>(imagePtr),
             skgpu::VulkanAlloc());
     return reinterpret_cast<jlong>(new skgpu::graphite::BackendTexture(texture));
 #else
