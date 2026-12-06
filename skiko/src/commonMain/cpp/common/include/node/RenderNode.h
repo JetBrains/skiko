@@ -143,6 +143,7 @@ private:
     std::optional<SkRect> clipRect;
     std::optional<SkRRect> clipRRect;
     std::optional<SkPath> clipPath;
+    std::optional<SkPath> rectShadowPathCache; // Cache for shadow paths built from clipRect or clipRRect
     SkClipOp clipOp;
     bool clipAntiAlias;
     bool clip;
