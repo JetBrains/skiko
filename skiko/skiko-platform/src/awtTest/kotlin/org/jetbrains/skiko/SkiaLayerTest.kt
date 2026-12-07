@@ -196,6 +196,51 @@ class SkiaLayerTest {
         }
     }
 
+    // Temporary diagnostics for the flaky `should not leak native windows` on CI: compares how many native
+    // windows remain after opening and disposing many plain JFrames vs. JFrames with a SkiaLayer.
+    // Always fails on macOS, in order to report the numbers.
+    @Test(timeout = 600000)
+    fun `native window leak control (temporary diagnostics)`() = uiTest {
+        assumeTrue(hostOs.isMacOS)
+
+        suspend fun leakedWindowCount(cycles: Int, withSkiaLayer: Boolean): Int {
+            delay(1.seconds)
+            val initialWindowCount = getApplicationWindowCount()
+            repeat(cycles) {
+                val layer = if (withSkiaLayer) {
+                    SkiaLayer(properties = SkiaLayerProperties(renderApi = renderApi))
+                } else {
+                    null
+                }
+                val frame = JFrame()
+                if (layer != null) {
+                    frame.contentPane.add(layer)
+                }
+                frame.size = Dimension(200, 200)
+                frame.isVisible = true
+                delay(30.milliseconds)
+                layer?.dispose()
+                frame.dispose()
+            }
+            delay(2.seconds)
+            return getApplicationWindowCount() - initialWindowCount
+        }
+
+        val cycles = 300
+        val results = buildList {
+            // Two rounds, to see whether the order matters
+            repeat(2) { round ->
+                add("round ${round + 1}, plain JFrame: ${leakedWindowCount(cycles, withSkiaLayer = false)}")
+                add("round ${round + 1}, JFrame with SkiaLayer: ${leakedWindowCount(cycles, withSkiaLayer = true)}")
+            }
+        }
+        throw AssertionError(
+            "Native windows remaining after $cycles open/dispose cycles with $renderApi:\n" +
+                results.joinToString("\n") +
+                "\nNative windows at the end:\n${getApplicationWindowsDescription()}"
+        )
+    }
+
     @Test
     fun `render single window`() = uiTest {
         val window = UiTestWindow()
