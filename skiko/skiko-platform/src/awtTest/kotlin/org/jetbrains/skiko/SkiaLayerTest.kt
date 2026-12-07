@@ -160,6 +160,7 @@ class SkiaLayerTest {
 
         delay(1.seconds)
         val initialWindowCount = getApplicationWindowCount()
+        val initialWindows = getApplicationWindowsDescription()
 
         repeat(32) {
             createAndDisposeWindow()
@@ -168,10 +169,31 @@ class SkiaLayerTest {
         delay(1.seconds)
         val actualWindowCount = getApplicationWindowCount()
 
-        assertTrue(
-            initialWindowCount >= actualWindowCount,
-            "initialWindowCount=$initialWindowCount, actualWindowCount=$actualWindowCount"
-        )
+        if (initialWindowCount < actualWindowCount) {
+            // Temporary diagnostics for the flaky failure on CI: list the windows, and check whether
+            // the count drops back if we wait longer.
+            val actualWindows = getApplicationWindowsDescription()
+            val awtWindows = Window.getWindows().joinToString("\n") {
+                "${it.javaClass.name} name=${it.name} displayable=${it.isDisplayable} showing=${it.isShowing}"
+            }
+            val countsWhileWaiting = mutableListOf<Int>()
+            repeat(20) {
+                delay(500.milliseconds)
+                countsWhileWaiting.add(getApplicationWindowCount())
+            }
+            System.gc()
+            delay(1.seconds)
+            val countAfterGc = getApplicationWindowCount()
+            throw AssertionError(
+                "initialWindowCount=$initialWindowCount, actualWindowCount=$actualWindowCount\n" +
+                    "Counts while waiting another 10s (every 500ms): $countsWhileWaiting\n" +
+                    "Count after a subsequent GC and 1s: $countAfterGc\n" +
+                    "Native windows before the loop:\n$initialWindows" +
+                    "Native windows after the loop:\n$actualWindows" +
+                    "Native windows after waiting:\n${getApplicationWindowsDescription()}" +
+                    "AWT windows after the loop:\n$awtWindows"
+            )
+        }
     }
 
     @Test
@@ -1286,24 +1308,61 @@ class SkiaLayerTest {
                 // Wait until the sampled pixel shows the (green) background before launching the child.
                 waitForSampledPixelCloseTo(bgColor)
 
+                // The child's output is captured to a file so that it can be reported if the run fails
+                val childOutputFile = File.createTempFile("skiko-first-show-child", ".log")
                 val child = ProcessBuilder(childCommand)
                     .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+                    .redirectOutput(childOutputFile)
                     .start()
+
+                // Temporary diagnostics for the flaky failure on CI.
+                // Must be called before the child is destroyed.
+                fun childDiagnostics(): String {
+                    val state = if (child.isAlive) "alive" else "exited with ${child.exitValue()}"
+                    val threadDump = if (!child.isAlive) "(not running)" else try {
+                        val jstackExe = File(System.getProperty("java.home"), "bin${File.separator}jstack").absolutePath
+                        val jstackOutputFile = File.createTempFile("skiko-first-show-jstack", ".log")
+                        try {
+                            val jstack = ProcessBuilder(jstackExe, child.pid().toString())
+                                .redirectErrorStream(true)
+                                .redirectOutput(jstackOutputFile)
+                                .start()
+                            if (!jstack.waitFor(20, TimeUnit.SECONDS)) jstack.destroyForcibly()
+                            jstackOutputFile.readText()
+                        } finally {
+                            jstackOutputFile.delete()
+                        }
+                    } catch (e: Exception) {
+                        "(failed to get: $e)"
+                    }
+                    return "\nLast sampled pixel: ${lastPixelColorDetected.load()}" +
+                        "\nChild process (pid ${child.pid()}) is $state" +
+                        "\nChild output:\n${childOutputFile.readText()}" +
+                        "\nChild thread dump:\n$threadDump"
+                }
+
                 try {
                     // Wait for the child's black content to reach the screen
                     val contentShown = withTimeoutOrNull(30.seconds) {
                         waitForSampledPixelCloseTo(fgColor)
                         true
                     } ?: false
-                    assertNull(
-                        flashPixelDetected.load(),
-                        "Detected a flash (neither background nor content color) on first show in run ${testRun + 1}."
-                    )
-                    assertTrue(contentShown, "Child window content never appeared in run ${testRun + 1}.")
+                    val flashPixel = flashPixelDetected.load()
+                    if (flashPixel != null) {
+                        throw AssertionError(
+                            "Detected a flash (neither background nor content color) on first show " +
+                                "in run ${testRun + 1}: $flashPixel.${childDiagnostics()}"
+                        )
+                    }
+                    if (!contentShown) {
+                        throw AssertionError(
+                            "Child window content never appeared in run ${testRun + 1}.${childDiagnostics()}"
+                        )
+                    }
                 } finally {
                     child.destroy()
                     if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly()
+                    childOutputFile.delete()
                 }
             }
         } finally {
