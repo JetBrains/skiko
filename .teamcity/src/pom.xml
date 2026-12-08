@@ -14,6 +14,16 @@
 
   <repositories>
     <repository>
+      <id>teamcity-dsl-plugins</id>
+      <url>https://teamcity.jetbrains.com/app/dsl-plugins-repository</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+      <snapshots>
+        <enabled>true</enabled>
+      </snapshots>
+    </repository>
+    <repository>
       <id>jetbrains-all</id>
       <url>https://download.jetbrains.com/teamcity-repository</url>
       <snapshots>
