@@ -8,3 +8,6 @@ internal external fun getApplicationStateDescription(): String
 
 // Temporary diagnostics
 internal external fun getObjectReferrersDescription(pointer: Long): String
+
+// Temporary diagnostics
+internal external fun postDummyApplicationEvent()

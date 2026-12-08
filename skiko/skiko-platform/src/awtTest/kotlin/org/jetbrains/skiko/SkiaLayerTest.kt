@@ -180,6 +180,30 @@ class SkiaLayerTest {
         }
         val applicationStateBeforeExtraWindow = getApplicationStateDescription()
 
+        // Temporary experiment: check whether the retained windows are released when the application's event loop
+        // handles one more event, which is unrelated to any window. For comparison, first check that just waiting
+        // doesn't release them.
+        var dummyEventExperiment = ""
+        if (retainedWindows.isNotEmpty()) {
+            fun describeRetainedWindows(): String {
+                val retainedPointers = retainedWindows.map { it.substringBefore(' ') }.toSet()
+                val stillRetained = getApplicationWindowsDescription().lines().filter {
+                    it.substringBefore(' ') in retainedPointers
+                }
+                return "still retained: ${stillRetained.size} of ${retainedWindows.size}, " +
+                    "application state: ${getApplicationStateDescription()}\n" +
+                    stillRetained.joinToString("") {
+                        val pointer = java.lang.Long.decode(it.substringBefore(' '))
+                        "$it\n${getObjectReferrersDescription(pointer)}"
+                    }
+            }
+            delay(5.seconds)
+            dummyEventExperiment += "After waiting 5 more seconds: ${describeRetainedWindows()}"
+            postDummyApplicationEvent()
+            delay(1.seconds)
+            dummyEventExperiment += "After a dummy application event: ${describeRetainedWindows()}"
+        }
+
         // On macOS 26, the native window of the last disposed window is sometimes kept alive until another window
         // is shown and disposed. It's not a leak, as it's at most one window, regardless of how many were created.
         // To let it be released, show and dispose one more window, which is itself not counted, because it's now
@@ -205,6 +229,7 @@ class SkiaLayerTest {
             throw AssertionError(
                 "Windows retained after the loop, and what references them:\n$retainedWindowsReferrers" +
                     "Application state: $applicationStateBeforeExtraWindow\n" +
+                    dummyEventExperiment +
                     "Native windows before the loop:\n$initialWindows" +
                     "Native windows after the extra window:\n$actualWindows"
             )

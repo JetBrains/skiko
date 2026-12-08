@@ -106,12 +106,31 @@ JNIEXPORT jstring JNICALL Java_org_jetbrains_skiko_NativeApplicationKt_getApplic
 {
     @autoreleasepool {
         NSApplication *application = [NSApplication sharedApplication];
-        NSString *result = [NSString stringWithFormat:@"active=%d hidden=%d keyWindow=%p mainWindow=%p",
+        NSString *result = [NSString stringWithFormat:@"active=%d hidden=%d keyWindow=%p mainWindow=%p currentEvent=%p",
             (int) [application isActive],
             (int) [application isHidden],
             (__bridge void *) [application keyWindow],
-            (__bridge void *) [application mainWindow]];
+            (__bridge void *) [application mainWindow],
+            (__bridge void *) [application currentEvent]];
         return env->NewStringUTF([result UTF8String]);
+    }
+}
+
+// Temporary diagnostics: posts an application-defined event that does nothing, to make the application's event
+// loop handle one more event.
+JNIEXPORT void JNICALL Java_org_jetbrains_skiko_NativeApplicationKt_postDummyApplicationEvent(JNIEnv *env, jobject obj)
+{
+    @autoreleasepool {
+        NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                            location:NSZeroPoint
+                                       modifierFlags:0
+                                           timestamp:0
+                                        windowNumber:0
+                                             context:nil
+                                             subtype:0
+                                               data1:0
+                                               data2:0];
+        [[NSApplication sharedApplication] postEvent:event atStart:NO];
     }
 }
 
