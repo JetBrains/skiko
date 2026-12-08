@@ -1,5 +1,6 @@
 package org.jetbrains.skia
 
+@Deprecated("Use SamplingMode instead.")
 enum class FilterQuality {
     /** fastest but lowest quality, typically nearest-neighbor  */
     NONE,
