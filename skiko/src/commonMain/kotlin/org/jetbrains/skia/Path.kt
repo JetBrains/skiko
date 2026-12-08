@@ -911,15 +911,6 @@ class Path internal constructor(ptr: NativePointer) : Managed(ptr, _FinalizerHol
         }
     }
 
-    // TODO: Remove in CMP 1.14.
-    @Deprecated(
-        message = "updateBoundsCache() is obsolete and is now a no-op stub.",
-        level = DeprecationLevel.HIDDEN,
-    )
-    fun updateBoundsCache(): Path {
-        return this
-    }
-
     /**
      *
      * Returns minimum and maximum axes values of Point array.
