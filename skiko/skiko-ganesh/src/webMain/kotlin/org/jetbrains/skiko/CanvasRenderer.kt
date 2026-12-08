@@ -133,12 +133,13 @@ abstract class CanvasRenderer(
      * Creates a new [DirectContext] and surface, and redraws. Resources created on the previous
      * [DirectContext], such as textures, can't be used with the new one.
      *
-     * @param contextPointer a new Emscripten handle for the restored context: Emscripten enables
-     * extensions once per handle, and a restored context has none enabled.
+     * @param createContext registers a new Emscripten handle for the restored context: Emscripten
+     * enables extensions once per handle, and a restored context has none enabled.
      */
-    fun onContextRestored(contextPointer: NativePointer) {
+    fun onContextRestored(createContext: () -> NativePointer) {
         check(!isDisposed) { "CanvasRenderer is disposed" }
-        this.contextPointer = contextPointer
+        GL.deleteContext(contextPointer)
+        contextPointer = createContext()
         GL.makeContextCurrent(contextPointer)
         val abandoned = context
         context = DirectContext.makeGL()
@@ -192,6 +193,7 @@ private fun windowRequestAnimationFrame(callback: (Double) -> Unit) : Int =
 external interface GLInterface {
     fun createContext(context: HTMLCanvasElement, contextAttributes: EmscriptenWebGLContextAttributes): NativePointer
     fun makeContextCurrent(contextPointer: NativePointer): Boolean
+    fun deleteContext(contextPointer: NativePointer)
 }
 
 @InternalSkikoApi

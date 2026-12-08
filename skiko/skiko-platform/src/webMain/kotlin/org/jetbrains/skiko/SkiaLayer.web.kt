@@ -161,7 +161,7 @@ actual open class SkiaLayer {
             renderer.onContextLost()
         }
         val onRestored: (Event) -> Unit = {
-            renderer.onContextRestored(createWebGLContext(canvas, requestEmscriptenWebGLContextAttributes))
+            renderer.onContextRestored { createWebGLContext(canvas, requestEmscriptenWebGLContextAttributes) }
         }
         canvas.addEventListener("webglcontextlost", onLost)
         canvas.addEventListener("webglcontextrestored", onRestored)

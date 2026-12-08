@@ -297,7 +297,29 @@ class SkiaLayerTest {
             assertFalse(restoreRequested, "a detached layer must not handle events of its old canvas")
         }
     }
+
+    @Test
+    fun restoreReplacesTheContextHandle() = runTest {
+        withLayer(100, 100) { canvas, layer ->
+            layer.attachTo(canvas)
+            val handles = registeredGlContexts(GL)
+
+            awaitEvent(canvas, "webglcontextlost") { loseContext(canvas) }
+            awaitEvent(canvas, "webglcontextrestored") { restoreContext(canvas) }
+
+            assertEquals(handles, registeredGlContexts(GL), "the restore must unregister the previous handle")
+            assertTrue(isCanvasContextRegistered(GL, canvas), "the canvas must still point at its registered handle")
+        }
+    }
 }
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun registeredGlContexts(gl: GLInterface): Int =
+    js("Object.values(gl.contexts).filter(function(c) { return c; }).length")
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun isCanvasContextRegistered(gl: GLInterface, canvas: HTMLCanvasElement): Boolean =
+    js("!!canvas.GLctxObject && gl.contexts[canvas.GLctxObject.handle] === canvas.GLctxObject")
 
 //language=js
 private fun testContextAttributes(enableAntialias: Boolean): EmscriptenWebGLContextAttributes = js(
