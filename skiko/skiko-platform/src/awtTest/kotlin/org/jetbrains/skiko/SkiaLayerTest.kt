@@ -167,20 +167,37 @@ class SkiaLayerTest {
             createAndDisposeWindow()
         }
 
+        // On macOS 26, the native window of the last disposed window is sometimes kept alive until another window
+        // is shown and disposed. It's not a leak, as it's at most one window, regardless of how many were created.
+        // To let it be released, show and dispose one more window, which is itself not counted, because it's now
+        // the last one, and could be kept alive in the same way.
+        fun String.windowPointer() = substringBefore(' ')
+        var uncountedWindowPointers = emptySet<String>()
+        createAndDisposeWindow(
+            beforeDispose = {
+                uncountedWindowPointers = getApplicationWindowsDescription().lines()
+                    .filter { "visible=1" in it }
+                    .map { it.windowPointer() }
+                    .toSet()
+            }
+        )
+
         delay(1.seconds)
-        val actualWindowCount = getApplicationWindowCount()
+        val actualWindows = getApplicationWindowsDescription()
+        val actualWindowCount = actualWindows.lines().count {
+            it.isNotBlank() && it.windowPointer() !in uncountedWindowPointers
+        }
 
         if (initialWindowCount < actualWindowCount) {
             // Temporary diagnostics for the flaky failure on CI. Nothing extra is done in the loop above, in
             // order not to affect the failure; instead, which cycle the remaining windows were created in is
             // estimated from the window numbers of a few more windows opened here. This also shows whether
             // the remaining windows go away when more windows are opened and disposed.
-            fun String.windowPointer() = substringBefore(' ')
-            val actualWindows = getApplicationWindowsDescription()
             val applicationState = getApplicationStateDescription()
             val initialPointers = initialWindows.lines().map { it.windowPointer() }.toSet()
             val remainingWindows = actualWindows.lines().filter {
-                it.isNotBlank() && it.windowPointer() !in initialPointers
+                it.isNotBlank() && it.windowPointer() !in initialPointers &&
+                    it.windowPointer() !in uncountedWindowPointers
             }
 
             val extraCycles = buildList {
@@ -203,6 +220,7 @@ class SkiaLayerTest {
 
             throw AssertionError(
                 "initialWindowCount=$initialWindowCount, actualWindowCount=$actualWindowCount\n" +
+                    "Uncounted windows: $uncountedWindowPointers\n" +
                     "Remaining windows:\n${remainingWindows.joinToString("\n")}\n" +
                     "Application state after the loop: $applicationState\n" +
                     "Native windows before the loop:\n$initialWindows" +
