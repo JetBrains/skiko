@@ -167,6 +167,19 @@ class SkiaLayerTest {
             createAndDisposeWindow()
         }
 
+        // Temporary diagnostics: if a window created in the loop is still alive here, find what references it.
+        // This makes the test fail in the case that the extra window below works around.
+        delay(1.seconds)
+        val initialWindowPointers = initialWindows.lines().map { it.substringBefore(' ') }.toSet()
+        val retainedWindows = getApplicationWindowsDescription().lines().filter {
+            it.isNotBlank() && it.substringBefore(' ') !in initialWindowPointers
+        }
+        val retainedWindowsReferrers = retainedWindows.joinToString("") {
+            val pointer = java.lang.Long.decode(it.substringBefore(' '))
+            "$it\n${getObjectReferrersDescription(pointer)}"
+        }
+        val applicationStateBeforeExtraWindow = getApplicationStateDescription()
+
         // On macOS 26, the native window of the last disposed window is sometimes kept alive until another window
         // is shown and disposed. It's not a leak, as it's at most one window, regardless of how many were created.
         // To let it be released, show and dispose one more window, which is itself not counted, because it's now
@@ -186,6 +199,15 @@ class SkiaLayerTest {
         val actualWindows = getApplicationWindowsDescription()
         val actualWindowCount = actualWindows.lines().count {
             it.isNotBlank() && it.windowPointer() !in uncountedWindowPointers
+        }
+
+        if (retainedWindows.isNotEmpty()) {
+            throw AssertionError(
+                "Windows retained after the loop, and what references them:\n$retainedWindowsReferrers" +
+                    "Application state: $applicationStateBeforeExtraWindow\n" +
+                    "Native windows before the loop:\n$initialWindows" +
+                    "Native windows after the extra window:\n$actualWindows"
+            )
         }
 
         if (initialWindowCount < actualWindowCount) {
