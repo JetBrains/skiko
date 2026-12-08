@@ -142,18 +142,14 @@ class SkiaLayerTest {
     fun `should not leak native windows`() = uiTest {
         assumeTrue(hostOs.isMacOS)
 
-        // Temporary diagnostics for the flaky failure on CI: the native windows visible in each cycle
-        val visibleWindowsByCycle = mutableListOf<List<String>>()
-        fun String.windowPointer() = substringBefore(' ')
-
-        suspend fun createAndDisposeWindow() {
+        suspend fun createAndDisposeWindow(beforeDispose: () -> Unit = {}) {
             val layer = SkiaLayer()
             val frame = JFrame()
             frame.contentPane.add(layer)
             frame.size = Dimension(200, 200)
             frame.isVisible = true
             delay(30.milliseconds)
-            visibleWindowsByCycle.add(getApplicationWindowsDescription().lines().filter { "visible=1" in it })
+            beforeDispose()
             layer.dispose()
             frame.dispose()
         }
@@ -175,36 +171,43 @@ class SkiaLayerTest {
         val actualWindowCount = getApplicationWindowCount()
 
         if (initialWindowCount < actualWindowCount) {
-            // Temporary diagnostics for the flaky failure on CI: find which cycle(s) the remaining windows
-            // were created in, and check whether they go away when one more window is opened and disposed.
+            // Temporary diagnostics for the flaky failure on CI. Nothing extra is done in the loop above, in
+            // order not to affect the failure; instead, which cycle the remaining windows were created in is
+            // estimated from the window numbers of a few more windows opened here. This also shows whether
+            // the remaining windows go away when more windows are opened and disposed.
+            fun String.windowPointer() = substringBefore(' ')
             val actualWindows = getApplicationWindowsDescription()
             val applicationState = getApplicationStateDescription()
             val initialPointers = initialWindows.lines().map { it.windowPointer() }.toSet()
             val remainingWindows = actualWindows.lines().filter {
                 it.isNotBlank() && it.windowPointer() !in initialPointers
             }
-            val remainingWindowsCycles = remainingWindows.joinToString("\n") { window ->
-                val cycles = visibleWindowsByCycle.withIndex()
-                    .filter { (_, visible) -> visible.any { it.windowPointer() == window.windowPointer() } }
-                    .map { it.index + 1 }
-                "visible in cycle(s) $cycles of ${visibleWindowsByCycle.size}: $window"
-            }
 
-            createAndDisposeWindow()
-            delay(1.seconds)
-            val windowsAfterOneMoreCycle = getApplicationWindowsDescription()
-            val applicationStateAfterOneMoreCycle = getApplicationStateDescription()
+            val extraCycles = buildList {
+                repeat(3) { index ->
+                    var visibleWindows = emptyList<String>()
+                    createAndDisposeWindow(
+                        beforeDispose = {
+                            visibleWindows = getApplicationWindowsDescription().lines().filter { "visible=1" in it }
+                        }
+                    )
+                    delay(1.seconds)
+                    add(
+                        "Extra cycle ${index + 1}:\n" +
+                            "Visible before dispose:\n${visibleWindows.joinToString("\n")}\n" +
+                            "Application state after: ${getApplicationStateDescription()}\n" +
+                            "Native windows after:\n${getApplicationWindowsDescription()}"
+                    )
+                }
+            }
 
             throw AssertionError(
                 "initialWindowCount=$initialWindowCount, actualWindowCount=$actualWindowCount\n" +
-                    "Remaining windows:\n$remainingWindowsCycles\n" +
+                    "Remaining windows:\n${remainingWindows.joinToString("\n")}\n" +
                     "Application state after the loop: $applicationState\n" +
                     "Native windows before the loop:\n$initialWindows" +
                     "Native windows after the loop:\n$actualWindows" +
-                    "Native windows after one more cycle (${visibleWindowsByCycle.last()}):\n$windowsAfterOneMoreCycle" +
-                    "Application state after one more cycle: $applicationStateAfterOneMoreCycle\n" +
-                    "Windows visible in each cycle:\n" +
-                    visibleWindowsByCycle.withIndex().joinToString("\n") { "${it.index + 1}: ${it.value}" }
+                    extraCycles.joinToString("")
             )
         }
     }
