@@ -153,20 +153,30 @@ class SkiaLayerTest {
             frame.dispose()
         }
 
+        suspend fun nativeWindowCount(): Int {
+            delay(1.seconds)
+
+            // AppKit can keep the last disposed window alive (via the last event it handled for it, and an
+            // autorelease pool that hasn't been drained) until its event loop handles another event. When there's
+            // no user input, e.g. on CI, that doesn't happen by itself, so post an event that does nothing.
+            postDummyApplicationEvent()
+            delay(500.milliseconds)
+
+            return getApplicationWindowCount()
+        }
+
         // warm caches
         repeat(8) {
             createAndDisposeWindow()
         }
 
-        delay(1.seconds)
-        val initialWindowCount = getApplicationWindowCount()
+        val initialWindowCount = nativeWindowCount()
 
         repeat(32) {
             createAndDisposeWindow()
         }
 
-        delay(1.seconds)
-        val actualWindowCount = getApplicationWindowCount()
+        val actualWindowCount = nativeWindowCount()
 
         assertTrue(
             initialWindowCount >= actualWindowCount,
@@ -180,7 +190,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             val app = RectRenderer(window.layer, 200, 100, Color.RED)
             window.layer.renderDelegate = app
             window.isUndecorated = true
@@ -196,7 +205,7 @@ class SkiaLayerTest {
 
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -213,7 +222,6 @@ class SkiaLayerTest {
             window.setLocation(200, 200)
             window.setSize(400, 200)
             layer.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.isUndecorated = true
             window.isVisible = true
 
@@ -227,7 +235,7 @@ class SkiaLayerTest {
 
             assertRenderApiFor(layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -237,7 +245,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.preferredSize = Dimension(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             val app = RectRenderer(window.layer, 200, 100, Color.RED)
             window.layer.renderDelegate = app
             window.isUndecorated = true
@@ -255,7 +262,7 @@ class SkiaLayerTest {
 
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -275,7 +282,6 @@ class SkiaLayerTest {
             window.contentPane.add(panel)
             window.setLocation(200, 200)
             window.size = Dimension(200, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.isUndecorated = true
             window.isVisible = true
             layer.needRender()
@@ -305,7 +311,7 @@ class SkiaLayerTest {
             assertRenderApiFor(layer)
         } finally {
             layer.dispose()
-            window.close()
+            window.dispose()
         }
     }
 
@@ -334,7 +340,6 @@ class SkiaLayerTest {
             window.contentPane.add(panel)
             window.setLocation(200, 200)
             window.size = Dimension(200, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.isUndecorated = true
             window.isVisible = true
 
@@ -348,7 +353,7 @@ class SkiaLayerTest {
             assertRenderApiFor(layer)
         } finally {
             layer.dispose()
-            window.close()
+            window.dispose()
         }
     }
 
@@ -358,7 +363,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(40, 20)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.layer.renderDelegate = RectRenderer(window.layer, 20, 10, Color.RED)
             window.isUndecorated = true
             window.isVisible = true
@@ -371,7 +375,7 @@ class SkiaLayerTest {
 
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -412,7 +416,6 @@ class SkiaLayerTest {
         val renderer = BorderRenderer(window.layer, borderThickness = 40, borderColor = Color.RED)
         try {
             window.setLocation(200, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.layer.renderDelegate = renderer
 
             window.layer.preferredSize = initialContentSize
@@ -445,7 +448,7 @@ class SkiaLayerTest {
 
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -454,7 +457,6 @@ class SkiaLayerTest {
         fun window(color: Color) = UiTestWindow().apply {
             setLocation(200, 200)
             setSize(400, 200)
-            defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             layer.renderDelegate = RectRenderer(layer, 200, 100, color)
             isUndecorated = true
             isVisible = true
@@ -483,9 +485,9 @@ class SkiaLayerTest {
             assertRenderApiFor(window2.layer)
             assertRenderApiFor(window3.layer)
         } finally {
-            window1.close()
-            window2.close()
-            window3.close()
+            window1.dispose()
+            window2.dispose()
+            window3.dispose()
         }
     }
 
@@ -493,7 +495,6 @@ class SkiaLayerTest {
     fun `window fullscreen state in componentResized`() = uiTest {
         val window = UiTestWindow()
         try {
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.layer.fullscreen = true
             var stateRemainsFullscreen = true
             window.addComponentListener(object: ComponentAdapter() {
@@ -508,7 +509,7 @@ class SkiaLayerTest {
             assertEquals(true, stateRemainsFullscreen)
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
 
             // Delay before starting the next test to let the window animation complete and allow the next window
             // to become fullscreen
@@ -526,7 +527,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(40, 20)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.layer.renderDelegate = SkikoRenderDelegate { _, _, _, _ -> renderCount++ }
             window.isUndecorated = true
             window.isVisible = true
@@ -544,7 +544,7 @@ class SkiaLayerTest {
             delay(1.seconds)
             assertEquals(1, renderCount)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -553,7 +553,6 @@ class SkiaLayerTest {
         fun window(isAnimated: Boolean) = UiTestWindow().apply {
             setLocation(200, 200)
             setSize(40, 20)
-            defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             layer.renderDelegate = if (isAnimated) {
                 AnimatedBoxRenderer(layer, pixelsPerSecond = 20.0, size = 20.0)
             } else {
@@ -575,7 +574,7 @@ class SkiaLayerTest {
                     openedWindows.add(window)
                 } else if (openedWindows.isNotEmpty()) {
                     val index = (random.nextDouble() * (openedWindows.size - 1)).toInt()
-                    openedWindows.removeAt(index).close()
+                    openedWindows.removeAt(index).dispose()
                 }
             }
 
@@ -589,7 +588,7 @@ class SkiaLayerTest {
             }
         }
 
-        openedWindows.forEach(JFrame::close)
+        openedWindows.forEach(JFrame::dispose)
 
         delay(5.seconds)
     }
@@ -601,7 +600,6 @@ class SkiaLayerTest {
         ).apply {
             setLocation(200, 200)
             setSize(400, 200)
-            defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             layer.renderDelegate = AnimatedBoxRenderer(layer, pixelsPerSecond = 20.0, size = 20.0)
             isVisible = true
         }
@@ -615,7 +613,7 @@ class SkiaLayerTest {
             yield()
         }
 
-        window.close()
+        window.dispose()
     }
 
     @Test(timeout = 60000)
@@ -626,7 +624,6 @@ class SkiaLayerTest {
             setLocation(200, 200)
             setSize(400, 200)
             preferredSize = Dimension(400, 200)
-            defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             layer.renderDelegate = SkikoRenderDelegate { _, _, _, _ -> }
         }
 
@@ -638,7 +635,7 @@ class SkiaLayerTest {
             yield()
             window.paint(window.graphics)
             assertRenderApiFor(window.layer)
-            window.close()
+            window.dispose()
         }
     }
 
@@ -681,7 +678,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             val app = RectRenderer(window.layer, 200, 100, Color.RED)
             window.layer.renderDelegate = app
             window.isUndecorated = true
@@ -697,7 +693,7 @@ class SkiaLayerTest {
 
             assertEquals(GraphicsApi.SOFTWARE_COMPAT, window.layer.renderApi)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -744,7 +740,7 @@ class SkiaLayerTest {
             assertEquals(GraphicsApi.SOFTWARE_COMPAT, window.layer.renderApi)
             assertTrue(rendererChangedCallbackInvoked)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -764,7 +760,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.layer.renderDelegate = SkikoRenderDelegate { _, _, _, _ ->
                 drawCount++
 
@@ -780,7 +775,7 @@ class SkiaLayerTest {
             onDrawCompleted.await()
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -815,7 +810,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             val app = RectRenderer(window.layer, 200, 100, Color.RED)
             window.layer.renderDelegate = app
             window.isUndecorated = true
@@ -834,7 +828,7 @@ class SkiaLayerTest {
             delay(1.seconds)
             screenshots.assert(window.bounds, "hidden_parent")
         } finally {
-            window.close()
+            window.dispose()
         }
 
     }
@@ -860,7 +854,7 @@ class SkiaLayerTest {
             delay(1.seconds)
             screenshots.assert(window.bounds, "frame")
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -1003,7 +997,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             val app = RectRenderer(window.layer, 200, 100, Color.RED)
             window.layer.renderDelegate = app
             window.isUndecorated = true
@@ -1024,7 +1017,7 @@ class SkiaLayerTest {
             assertEquals(1, analytics.deviceInfo.beforeFirstFrameRender)
             assertEquals(1, analytics.deviceInfo.afterFirstFrameRender)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -1035,7 +1028,6 @@ class SkiaLayerTest {
         try {
             window.setLocation(200, 200)
             window.setSize(400, 200)
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
 
             val paragraph by lazy { paragraph(window.layer.contentScale * 40, "=-+Нп") }
 
@@ -1062,7 +1054,7 @@ class SkiaLayerTest {
             screenshots.assert(window.bounds)
             assertRenderApiFor(window.layer)
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
@@ -1481,15 +1473,19 @@ class SkiaLayerTest {
             }
             contentPane.add(layer, BorderLayout.CENTER)
         }
-        window.pack()
+        try {
+            window.pack()
 
-        val initRenderCalls = renderCalls
-        val initDrawCalls = drawCalls
-        window.layer.renderImmediately()
-        // Can't check renderCalls == initRenderCalls+1 because if drawing fails, render will be called again with
-        // the fallback renderer.
-        assertTrue(renderCalls > initRenderCalls)
-        assertTrue(drawCalls > initDrawCalls)
+            val initRenderCalls = renderCalls
+            val initDrawCalls = drawCalls
+            window.layer.renderImmediately()
+            // Can't check renderCalls == initRenderCalls+1 because if drawing fails, render will be called again
+            // with the fallback renderer.
+            assertTrue(renderCalls > initRenderCalls)
+            assertTrue(drawCalls > initDrawCalls)
+        } finally {
+            window.dispose()
+        }
     }
 
     private suspend fun  UiTestScope.testLayerBackground(
@@ -1586,7 +1582,6 @@ class SkiaLayerTest {
             window.setLocation(200, 200)
             window.size = layer.size
 
-            window.defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             window.isUndecorated = true
             window.isVisible = true
 
@@ -1615,7 +1610,7 @@ class SkiaLayerTest {
             // - Yellow, from the layer background (twice as tall as the Red)
             screenshots.assert(window.bounds, "frame_2")
         } finally {
-            window.close()
+            window.dispose()
         }
     }
 
