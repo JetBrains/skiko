@@ -153,20 +153,30 @@ class SkiaLayerTest {
             frame.dispose()
         }
 
+        suspend fun nativeWindowCount(): Int {
+            delay(1.seconds)
+
+            // AppKit can keep the last disposed window alive (via the last event it handled for it, and an
+            // autorelease pool that hasn't been drained) until its event loop handles another event. When there's
+            // no user input, e.g. on CI, that doesn't happen by itself, so post an event that does nothing.
+            postDummyApplicationEvent()
+            delay(500.milliseconds)
+
+            return getApplicationWindowCount()
+        }
+
         // warm caches
         repeat(8) {
             createAndDisposeWindow()
         }
 
-        delay(1.seconds)
-        val initialWindowCount = getApplicationWindowCount()
+        val initialWindowCount = nativeWindowCount()
 
         repeat(32) {
             createAndDisposeWindow()
         }
 
-        delay(1.seconds)
-        val actualWindowCount = getApplicationWindowCount()
+        val actualWindowCount = nativeWindowCount()
 
         assertTrue(
             initialWindowCount >= actualWindowCount,
