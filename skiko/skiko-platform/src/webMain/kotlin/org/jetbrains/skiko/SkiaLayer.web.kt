@@ -37,6 +37,18 @@ actual open class SkiaLayer {
 
     internal var state: CanvasRenderer? = null
 
+    /**
+     * Enables high-refresh-rate frame scheduling. Can be changed while attached
+     * without recreating the renderer or WebGL context.
+     */
+    @ExperimentalSkikoApi
+    var highRefreshRateEnabled: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            state?.setHighRefreshRateEnabled(value)
+        }
+
     internal var requestEmscriptenWebGLContextAttributes: EmscriptenWebGLContextAttributes? = null
 
     /**
@@ -108,7 +120,7 @@ actual open class SkiaLayer {
      * Initializes the [CanvasRenderer] and events listeners.
      * Delegates rendering and events processing to [renderDelegate].
      */
-    @OptIn(ExperimentalWasmJsInterop::class)
+    @OptIn(ExperimentalWasmJsInterop::class, ExperimentalSkikoApi::class)
     private fun attachTo(htmlCanvas: HTMLCanvasElement) {
         if (this.htmlCanvas === htmlCanvas && state != null) {
             // Re-attaching to the same canvas: reuse the WebGL context and DirectContext.
@@ -132,7 +144,8 @@ actual open class SkiaLayer {
             contextPointer = contextPointer,
             width = htmlCanvas.width,
             height = htmlCanvas.height,
-            requestedSampleCount = sampleCount
+            requestedSampleCount = sampleCount,
+            highRefreshRate = highRefreshRateEnabled
         ) {
             override fun drawFrame(currentTimestamp: Double) {
                 // currentTimestamp is in milliseconds.
