@@ -73,6 +73,7 @@ kotlin {
             implementation(libs.skiko)
             implementation(libs.skiko.ganesh)
             implementation(libs.skiko.platform)
+            implementation(libs.skiko.skottie)
         }
 
         webMain {
