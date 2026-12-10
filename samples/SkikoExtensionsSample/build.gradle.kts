@@ -125,16 +125,16 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+                implementation("org.jetbrains.skiko:skiko:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-ganesh:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-platform:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
             }
         }
 
         val awtMain by getting {
             dependsOn(commonMain)
             dependencies {
-                implementation("org.jetbrains.skiko:skiko:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-ganesh:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-platform:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
                 implementation("org.jetbrains.skiko:skiko-awt-runtime-all:$skikoVersion")
                 implementation("org.jetbrains.skiko:skiko-ganesh-awt-runtime-all:$skikoVersion")
                 implementation("org.jetbrains.skiko:skiko-platform-awt-runtime-all:$skikoVersion")
@@ -151,33 +151,15 @@ kotlin {
 
         val jsMain by getting {
             dependsOn(webMain)
-            dependencies {
-                implementation("org.jetbrains.skiko:skiko-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-ganesh-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-platform-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie-js:$skikoVersion")
-            }
         }
 
         val wasmJsMain by getting {
             dependsOn(webMain)
-            dependencies {
-                implementation("org.jetbrains.skiko:skiko-wasm-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-ganesh-wasm-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-platform-wasm-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie-wasm-js:$skikoVersion")
-            }
         }
 
         if (hostOs == "macos") {
             val nativeMain by creating {
                 dependsOn(commonMain)
-                dependencies {
-                    implementation("org.jetbrains.skiko:skiko:$skikoVersion")
-                    implementation("org.jetbrains.skiko:skiko-ganesh:$skikoVersion")
-                    implementation("org.jetbrains.skiko:skiko-platform:$skikoVersion")
-                    implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
-                }
             }
             val darwinMain by creating {
                 dependsOn(nativeMain)
