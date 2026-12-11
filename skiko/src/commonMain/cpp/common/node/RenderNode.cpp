@@ -259,6 +259,7 @@ void RenderNode::setClipRect(const std::optional<SkRect>& clipRect, SkClipOp op,
     this->clipRect = clipRect;
     this->clipRRect.reset();
     this->clipPath.reset();
+    this->rectShadowPathCache.reset();
     this->clipOp = op;
     this->clipAntiAlias = doAntiAlias;
     this->invalidateSnapshot(kAppearance);
@@ -268,6 +269,7 @@ void RenderNode::setClipRRect(const std::optional<SkRRect>& clipRRect, SkClipOp 
     this->clipRect.reset();
     this->clipRRect = clipRRect;
     this->clipPath.reset();
+    this->rectShadowPathCache.reset();
     this->clipOp = op;
     this->clipAntiAlias = doAntiAlias;
     this->invalidateSnapshot(kAppearance);
@@ -277,6 +279,7 @@ void RenderNode::setClipPath(const std::optional<SkPath>& clipPath, SkClipOp op,
     this->clipRect.reset();
     this->clipRRect.reset();
     this->clipPath = clipPath;
+    this->rectShadowPathCache.reset();
     this->clipOp = op;
     this->clipAntiAlias = doAntiAlias;
     this->invalidateSnapshot(kAppearance);
@@ -353,6 +356,9 @@ size_t RenderNode::onApproximateBytesUsed() {
     }
     if (this->clipPath) {
         contentSize += this->clipPath->approximateBytesUsed();
+    }
+    if (this->rectShadowPathCache) {
+        contentSize += this->rectShadowPathCache->approximateBytesUsed();
     }
     return sizeof(*this) + contentSize;
 }
@@ -547,13 +553,16 @@ void RenderNode::invalidateSnapshot(uint32_t changes) {
 }
 
 void RenderNode::drawShadow(SkCanvas *canvas, const LightGeometry& lightGeometry, const LightInfo& lightInfo) {
-    SkPath tmpPath, *path = &tmpPath;
-    if (this->clipRect) {
-        tmpPath = SkPathBuilder().addRect(*this->clipRect).detach();
-    } else if (this->clipRRect) {
-        tmpPath = SkPathBuilder().addRRect(*this->clipRRect).detach();
-    } else if (this->clipPath) {
+    const SkPath *path;
+    if (this->clipPath) {
         path = &*this->clipPath;
+    } else if (this->clipRect || this->clipRRect) {
+        if (!this->rectShadowPathCache) {
+            this->rectShadowPathCache = this->clipRect
+                ? SkPathBuilder().addRect(*this->clipRect).detach()
+                : SkPathBuilder().addRRect(*this->clipRRect).detach();
+        }
+        path = &*this->rectShadowPathCache;
     } else {
         return;
     }

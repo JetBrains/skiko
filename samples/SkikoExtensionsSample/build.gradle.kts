@@ -1,5 +1,9 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.attributes.Usage
 import org.gradle.language.jvm.tasks.ProcessResources
@@ -25,6 +29,19 @@ buildscript {
 
 plugins {
     kotlin("multiplatform")
+}
+
+allprojects {
+    // TODO https://youtrack.jetbrains.com/issue/CMP-11110 Remove compromised root certificate workaround after updating to Kotlin 2.5.0
+    // Override the node version to fix https://youtrack.jetbrains.com/issue/CMP-11011
+    // Workaround is from https://youtrack.jetbrains.com/issue/KT-90732
+    val subproject = this
+    subproject.plugins.withType<NodeJsPlugin>().configureEach {
+        subproject.extensions.getByType(NodeJsEnvSpec::class.java).version.set("26.12.1")
+    }
+    subproject.plugins.withType<WasmNodeJsPlugin>().configureEach {
+        subproject.extensions.getByType(WasmNodeJsEnvSpec::class.java).version.set("26.12.1")
+    }
 }
 
 repositories {
@@ -108,15 +125,19 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
+                implementation("org.jetbrains.skiko:skiko:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-ganesh:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-platform:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
             }
         }
 
         val awtMain by getting {
             dependsOn(commonMain)
             dependencies {
-                implementation("org.jetbrains.skiko:skiko:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
                 implementation("org.jetbrains.skiko:skiko-awt-runtime-all:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-ganesh-awt-runtime-all:$skikoVersion")
+                implementation("org.jetbrains.skiko:skiko-platform-awt-runtime-all:$skikoVersion")
                 implementation("org.jetbrains.skiko:skiko-skottie-awt-runtime-all:$skikoVersion")
             }
         }
@@ -130,27 +151,15 @@ kotlin {
 
         val jsMain by getting {
             dependsOn(webMain)
-            dependencies {
-                implementation("org.jetbrains.skiko:skiko-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie-js:$skikoVersion")
-            }
         }
 
         val wasmJsMain by getting {
             dependsOn(webMain)
-            dependencies {
-                implementation("org.jetbrains.skiko:skiko-wasm-js:$skikoVersion")
-                implementation("org.jetbrains.skiko:skiko-skottie-wasm-js:$skikoVersion")
-            }
         }
 
         if (hostOs == "macos") {
             val nativeMain by creating {
                 dependsOn(commonMain)
-                dependencies {
-                    implementation("org.jetbrains.skiko:skiko:$skikoVersion")
-                    implementation("org.jetbrains.skiko:skiko-skottie:$skikoVersion")
-                }
             }
             val darwinMain by creating {
                 dependsOn(nativeMain)

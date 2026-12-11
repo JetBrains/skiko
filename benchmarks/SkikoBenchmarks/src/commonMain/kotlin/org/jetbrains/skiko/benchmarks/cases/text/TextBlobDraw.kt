@@ -9,6 +9,7 @@ import org.jetbrains.skia.Font
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.TextBlob
+import org.jetbrains.skia.gpu.ganesh.flushAndSubmit
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skiko.benchmarks.BenchmarkFixture
 import org.jetbrains.skiko.benchmarks.BenchmarkFonts

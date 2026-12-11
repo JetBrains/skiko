@@ -1,6 +1,7 @@
 package org.jetbrains.skiko.build.configuration
 
 import java.io.File
+import java.util.zip.ZipFile
 import kotlin.collections.plus
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -10,6 +11,7 @@ import org.gradle.api.attributes.Usage
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.kotlin.dsl.getByName
+import org.gradle.kotlin.dsl.register
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -18,6 +20,7 @@ import org.jetbrains.skiko.build.context.SkikoModuleKind
 import org.jetbrains.skiko.build.context.SkikoProjectContext
 import org.jetbrains.skiko.build.context.registerOrGetSkiaDirProvider
 import org.jetbrains.skiko.build.cpp.CompileSkikoCppTask
+import org.jetbrains.skiko.build.cpp.MergeStaticArchivesTask
 import org.jetbrains.skiko.build.cpp.PatchSkiaSymbolsTask
 import org.jetbrains.skiko.build.cpp.WriteCInteropDefFile
 import org.jetbrains.skiko.build.symbols.HideSkiaSymbolsTask
@@ -218,8 +221,9 @@ fun SkikoProjectContext.compileNativeBridgesTask(
             }
             else -> throw GradleException("$os not yet supported")
         }
+        flags.addAll(compilerFlags(os, arch, TargetEnv.NATIVE))
 
-        val srcDirs = projectDirs("src/commonMain/cpp/common", "src/nativeNativeJs/cpp", "src/nativeJsMain/cpp") +
+        val srcDirs = projectDirs("src/commonMain/cpp/common", "src/nativeJsMain/cpp") +
                 if (skiko.includeTestHelpers) projectDirs("src/nativeJsTest/cpp") else emptyList()
         sourceRoots.set(srcDirs)
 
@@ -260,29 +264,6 @@ fun configureCinterop(
     }
 }
 
-fun configureLinkerManifest(
-    os: OS,
-    arch: Arch,
-    target: KotlinNativeTarget,
-    targetString: String,
-    linkerOpts: List<String>,
-) {
-    val tasks = target.project.tasks
-    val taskNameSuffix = joinToTitleCamelCase(os.idWithSuffix(isUikitSim = target.isUikitSimulator()), arch.id)
-    val writeLinkerManifest = tasks.register("writeLinkerManifest$taskNameSuffix", WriteCInteropDefFile::class.java) {
-        this.linkerOpts.set(linkerOpts)
-        outputFile.set(project.layout.buildDirectory.file("linkerManifest/$targetString/linker.properties"))
-    }
-    val manifest = writeLinkerManifest.flatMap { it.outputFile }
-    target.compilations.getByName("main") {
-        compileTaskProvider.configure {
-            compilerOptions.freeCompilerArgs.addAll(manifest.map { listOf("-manifest", it.asFile.absolutePath) })
-            dependsOn(writeLinkerManifest)
-            inputs.file(manifest)
-        }
-    }
-}
-
 fun SkikoProjectContext.configureNativeTarget(
     os: OS,
     arch: Arch,
@@ -315,7 +296,14 @@ fun SkikoProjectContext.configureNativeTarget(
 
     val skiaBinDir = "$skiaDir/out/${buildType.id}-$targetString"
     val resolvedBinaryInputs = resolveBinaryInputs(os, arch, TargetEnv.NATIVE, skiaBinDir)
-    val nativeArchives = resolvedBinaryInputs.staticArchivePaths.distinct()
+    val mergedArchive = layout.buildDirectory.file("mergedSkiaArchives/$targetString/libskia_static.a")
+    val mergeArchivesTask = project.tasks.register<MergeStaticArchivesTask>("mergeSkiaArchives$targetString") {
+        dependsOn(unzipper)
+        targetOs.set(os)
+        archives.set(resolvedBinaryInputs.staticArchivePaths.distinct().map(::File))
+        output.set(mergedArchive)
+    }
+    val nativeArchives = listOf(mergedArchive.get().asFile.absolutePath)
     val allLibraries = if (requiresSymbolPatching) {
         nativeArchives.map { lib ->
             "${patchedLibsDir.absolutePath}/${File(lib).name}"
@@ -382,11 +370,16 @@ fun SkikoProjectContext.configureNativeTarget(
                 options.add(0, "-L/opt/arm-gnu-toolchain/aarch64-none-linux-gnu/libc/lib64")
                 options.add(1, "-L/opt/arm-gnu-toolchain/aarch64-none-linux-gnu/libc/usr/lib64")
             }
-            configureLinkerManifest(os, arch, target, targetString,
+            configureCinterop(cinteropName, os, arch, target, targetString,
                 options + resolvedBinaryInputs.dynamicLibNames.map { "-l$it" })
             options.addAll(resolvedBinaryInputs.directStaticArchivePaths)
             options.addAll(resolvedBinaryInputs.dynamicLibNames.map { "-l$it" })
             options.addAll(resolvedBinaryInputs.linkFlags)
+            options.add("-lstdc++")
+            // Kotlin/Native's bundled Linux toolchain may not resolve symbols from newer system libraries.
+            // Work around this until the toolchain is updated: https://youtrack.jetbrains.com/issue/KT-67046
+            options.add("--unresolved-symbols=ignore-all")
+            options.add("--undefined-version")
             options.add("--version-script=${hiddenSymbolsFile.get().asFile.absolutePath}")
             mutableListOfLinkerOptions(options)
         }
@@ -457,6 +450,7 @@ fun SkikoProjectContext.configureNativeTarget(
         }
         project.registerSkikoTask<PatchSkiaSymbolsTask>(patchActionName, os, arch) {
             dependsOn(unzipper)
+            dependsOn(mergeArchivesTask)
             dependsOn(linkTask)
             if (coreSymbolSources != null) {
                 dependsOn(coreSymbolSources)
@@ -476,12 +470,66 @@ fun SkikoProjectContext.configureNativeTarget(
 
     hideSkiaSymbols.configure {
         dependsOn(unzipper)
+        dependsOn(mergeArchivesTask)
         dependsOn(compilationDependency)
     }
 
+    val expectedIncludedArchives = setOf(
+        mergedArchive.get().asFile.name,
+        "$nativeBridgesLibPrefix-$targetString.a",
+    )
+    val konanTargetName = target.konanTarget.name
     target.compilations.all {
         compileTaskProvider.configure {
             dependsOn(hideSkiaSymbols)
+        }
+    }
+    target.compilations.named("main").configure {
+        compileTaskProvider.configure {
+            doLast {
+                verifyIncludedStaticArchives(
+                    klib = outputFile.get(),
+                    konanTargetName = konanTargetName,
+                    expectedArchives = expectedIncludedArchives,
+                )
+            }
+        }
+    }
+}
+
+private fun verifyIncludedStaticArchives(
+    klib: File,
+    konanTargetName: String,
+    expectedArchives: Set<String>,
+) {
+    val includedPathPrefix = "default/targets/$konanTargetName/included/"
+    val includedArchives: Map<String, Long> = when {
+        klib.isDirectory -> {
+            val includedDir = File(klib, includedPathPrefix)
+            check(includedDir.isDirectory) {
+                "Expected included native binaries directory at ${includedDir.absolutePath}"
+            }
+            includedDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile && it.name.endsWith(".a") }
+                .associate { it.name to it.length() }
+        }
+        klib.isFile -> {
+            ZipFile(klib).use { zip ->
+                zip.entries().asSequence()
+                    .filter { !it.isDirectory && it.name.startsWith(includedPathPrefix) && it.name.endsWith(".a") }
+                    .associate { it.name.removePrefix(includedPathPrefix) to it.size }
+            }
+        }
+        else -> error("Expected compiled klib output at ${klib.absolutePath}")
+    }
+
+    check(includedArchives.keys == expectedArchives) {
+        "Expected klib ${klib.name} to include static archives $expectedArchives, but found ${includedArchives.keys}"
+    }
+    includedArchives.forEach { (name, size) ->
+        check(size > 0L) {
+            "Included static archive $name in ${klib.name} is empty"
         }
     }
 }

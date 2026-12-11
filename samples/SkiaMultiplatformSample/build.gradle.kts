@@ -1,5 +1,9 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 import org.gradle.api.DefaultTask
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.attributes.Usage
@@ -36,6 +40,19 @@ buildscript {
 
 plugins {
     kotlin("multiplatform")
+}
+
+allprojects {
+    // TODO https://youtrack.jetbrains.com/issue/CMP-11110 Remove compromised root certificate workaround after updating to Kotlin 2.5.0
+    // Override the node version to fix https://youtrack.jetbrains.com/issue/CMP-11011
+    // Workaround is from https://youtrack.jetbrains.com/issue/KT-90732
+    val subproject = this
+    subproject.plugins.withType<NodeJsPlugin>().configureEach {
+        subproject.extensions.getByType(NodeJsEnvSpec::class.java).version.set("26.12.1")
+    }
+    subproject.plugins.withType<WasmNodeJsPlugin>().configureEach {
+        subproject.extensions.getByType(WasmNodeJsEnvSpec::class.java).version.set("26.12.1")
+    }
 }
 
 repositories {
@@ -123,6 +140,8 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 implementation(libs.skiko)
+                implementation(libs.skiko.platform)
+                implementation(libs.skiko.ganesh)
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0")
             }
         }
@@ -135,6 +154,8 @@ kotlin {
             dependsOn(commonMain)
             dependencies {
                 implementation(libs.skiko.awt.runtime)
+                implementation(libs.skiko.platform.awt.runtime)
+                implementation(libs.skiko.ganesh.awt.runtime)
             }
         }
 
@@ -270,7 +291,9 @@ if (hostOs == "macos") {
         argumentProviders.add {
             val out = fileTree(binTask.get().outputs.files.files.single()) { include("*.kexe") }
             println("Run $out")
-            listOf(out.single { it.name.endsWith(".kexe") }.absolutePath)
+            val executable = out.single { it.name.endsWith(".kexe") }.absolutePath
+            val exitArg = providers.gradleProperty("sample.exitAfterMs").orNull?.let { "--exit-after-ms=$it" }
+            listOf(listOfNotNull(executable, exitArg).joinToString(" ") { "'${it.replace("'", "'\\''")}'" })
         }
     }
 }
