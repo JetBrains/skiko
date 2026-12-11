@@ -8,6 +8,8 @@ import org.jetbrains.compose.internal.publishing.MavenCentralProperties
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.skiko.build.configuration.SideWasmImportsGeneratorPlugin
+import org.jetbrains.skiko.build.configuration.configureAndroidDeviceTest
+import org.jetbrains.skiko.build.configuration.configureAndroidTestInputs
 import org.jetbrains.skiko.build.configuration.configureIOSTestsWithMetal
 import org.jetbrains.skiko.build.configuration.configureKotlinCompilerOptions
 import org.jetbrains.skiko.build.configuration.configureNativeTarget
@@ -129,10 +131,11 @@ kotlin {
     if (supportAndroid) {
         targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
             namespace = "org.jetbrains.skiko"
+            testNamespace = "org.jetbrains.skiko.skottie.test"
             compileSdk = 35
             minSdk = 24
             withJava()
-            withHostTest {}
+            configureAndroidDeviceTest()
         }
     }
 
@@ -283,7 +286,7 @@ kotlin {
             tasks.named("optimizeWasm"),
             wasmImports,
             coreWasmTestResources,
-            rootProject.file("src/commonTest/resources"),
+            project(":test-utils").file("src/commonMain/resources"),
         )
     }
 
@@ -297,6 +300,7 @@ if (supportWeb) {
 }
 
 if (supportAndroid) {
+    skikoSkottieProjectContext.configureAndroidTestInputs(":")
     val os = OS.Android
     val skikoAndroidArtifact by project.tasks.registering(Jar::class) {
         archiveBaseName.set("skiko-skottie-android")

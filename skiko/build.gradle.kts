@@ -14,6 +14,8 @@ import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 import org.jetbrains.skiko.build.configuration.WasmImportsGeneratorCompilerPluginSupportPlugin
 import org.jetbrains.skiko.build.configuration.WasmImportsGeneratorForTestCompilerPluginSupportPlugin
+import org.jetbrains.skiko.build.configuration.configureAndroidDeviceTest
+import org.jetbrains.skiko.build.configuration.configureAndroidTestInputs
 import org.jetbrains.skiko.build.configuration.configureGenerateSymbolsList
 import org.jetbrains.skiko.build.configuration.configureIOSTestsWithMetal
 import org.jetbrains.skiko.build.configuration.configureKotlinCompilerOptions
@@ -276,7 +278,7 @@ kotlin {
             compileSdk = 35
             minSdk = 24
             withJava()
-            withHostTest {}
+            configureAndroidDeviceTest()
         }
     }
 
@@ -409,7 +411,7 @@ kotlin {
 
     skikoProjectContext.webTestSourceSet?.apply {
         resources.srcDirs(
-            tasks.named("optimizeWasm"), wasmImports
+            tasks.named("optimizeWasm"), wasmImports, project(":test-utils").file("src/commonMain/resources")
         )
     }
 
@@ -438,6 +440,7 @@ if (supportAwt) {
 
 
 if (supportAndroid) {
+    skikoProjectContext.configureAndroidTestInputs()
     val os = OS.Android
     kotlin.targets.getByName("android").generateVersion(os, Arch.Arm64, skiko)
     val skikoAndroidArtifact by project.tasks.registering(Jar::class) {

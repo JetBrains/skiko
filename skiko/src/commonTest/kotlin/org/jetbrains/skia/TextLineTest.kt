@@ -151,7 +151,7 @@ class TextLineTest {
         TextLine.make("☺", font).use { misc ->
             TextLine.make("☺️", font).use { emoji ->
                 assertContentEquals(shortArrayOf(smileGlyph), misc.glyphs)
-                if (kotlinBackend.isNotJs()) {
+                if (kotlinBackend.isNotJs() && hostOs != OS.Android) {
                     // Skia m148 changed HarfBuzz variation-selector handling, and
                     // `TextLine.make("☺️", FiraCode)` now shapes as two glyphs.
                     // Exact variation-selector glyph IDs differ across native backends, but

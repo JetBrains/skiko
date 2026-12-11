@@ -14,7 +14,7 @@ class FrameLimiterTest {
     private val frames = 0 until frameCount
 
     @Test
-    fun `limit 10ms, render 0ms`() {
+    fun limit10msWithRender0ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 0)
 
@@ -27,7 +27,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `limit 10ms, render 1ms`() {
+    fun limit10msWithRender1ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 1)
 
@@ -40,7 +40,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `limit 10ms, render 9ms`() {
+    fun limit10msWithRender9ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 9)
 
@@ -53,7 +53,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `limit 10ms, render 10ms`() {
+    fun limit10msWithRender10ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 10)
 
@@ -66,7 +66,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `limit 10ms, render 11ms`() {
+    fun limit10msWithRender11ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 11)
 
@@ -79,7 +79,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `limit 10ms, render 21ms`() {
+    fun limit10msWithRender21ms() {
         fun frameTicksOf(delayPrecisionMillis: Long) =
             frameTicksOf(frameLimitMillis = 10, delayPrecisionMillis, frameRenderMillis = 21)
 
@@ -112,7 +112,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `multiple awaiters`() {
+    fun multipleAwaiters() {
         val ticks1 = mutableListOf<Int>()
         val ticks2 = mutableListOf<Int>()
         val ticks3 = mutableListOf<Int>()
@@ -173,7 +173,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `cancel scope before awaitNextFrame`() = runTest {
+    fun cancelScopeBeforeAwaitNextFrame() = runTest {
         val scope = CoroutineScope(coroutineContext + Job())
         val frameLimiter = FrameLimiter(
             scope,
@@ -188,7 +188,7 @@ class FrameLimiterTest {
     }
 
     @Test
-    fun `cancel scope after awaitNextFrame`() = runTest {
+    fun cancelScopeAfterAwaitNextFrame() = runTest {
         val scope = CoroutineScope(coroutineContext + Job())
 
         val frameLimiter = FrameLimiter(
@@ -216,7 +216,7 @@ class FrameLimiterTest {
     }
 
     @Test(timeout = 30000)
-    fun `multithreaded awaiter`() {
+    fun multithreadedAwaiter() {
         val scope = CoroutineScope(Dispatchers.IO)
         val frameLimiter = FrameLimiter(scope, { 0 })
 
@@ -230,7 +230,7 @@ class FrameLimiterTest {
     }
 
     @Test(timeout = 30000)
-    fun `multiple multithreaded awaiters`() {
+    fun multipleMultithreadedAwaiters() {
         val scope = CoroutineScope(Dispatchers.IO)
         val frameLimiter = FrameLimiter(scope, { 0 })
 
