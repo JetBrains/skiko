@@ -564,6 +564,7 @@ tasks.register<BuildLocalSkiaTask>("prepareLocalSkiaBuild") {
     skiaVersion.set(provider { skiko.skiaVersionFromEnvOrProperties })
     skiaTarget.set(provider { skiko.skiaTarget })
     buildType.set(skiko.buildType)
+    targetArch.set(skiko.targetArch)
 
     val skiaRepoDir = skiko.skiaRepoDir
     if (skiaRepoDir != null) {
