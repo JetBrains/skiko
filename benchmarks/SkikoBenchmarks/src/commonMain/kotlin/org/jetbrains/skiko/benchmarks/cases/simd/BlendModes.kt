@@ -7,6 +7,7 @@ import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skiko.benchmarks.BenchmarkCase
+import org.jetbrains.skiko.benchmarks.BenchmarkFixture
 import org.jetbrains.skiko.benchmarks.BenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.GpuBenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.RasterBenchmarkSurfaceProvider
@@ -16,56 +17,66 @@ import org.jetbrains.skiko.benchmarks.RasterBenchmarkSurfaceProvider
  * SRC_OVER (standard alpha composite), and math-intensive modes (MULTIPLY, SCREEN, OVERLAY).
  * SIMD optimizations often show massive 2-4x gains on complex color-math blend modes.
  */
-val blendModesBenchmark = BenchmarkCase("simd_blend_modes") {
-    runBlendModes(RasterBenchmarkSurfaceProvider)
+val blendModesBenchmark = BenchmarkCase("simd_blend_modes",
+    tearDown = { inputs.close() },
+) {
+    runBlendModes(RasterBenchmarkSurfaceProvider, inputs.get())
 }
 
 val blendModesGpuBenchmark = BenchmarkCase("simd_blend_modes_gpu",
     isSupported = { GpuBenchmarkSurfaceProvider.isSupported() },
-    tearDown = { GpuBenchmarkSurfaceProvider.close() },
+    tearDown = {
+        inputs.close()
+        GpuBenchmarkSurfaceProvider.close()
+    },
 ) {
-    runBlendModes(GpuBenchmarkSurfaceProvider.get()!!)
+    runBlendModes(GpuBenchmarkSurfaceProvider.get()!!, inputs.get())
 }
 
-private fun runBlendModes(surfaceProvider: BenchmarkSurfaceProvider): Long {
-    val sourceImage = makeBlendTestImage(512, 512, 0)
-    val overlayImage = makeBlendTestImage(512, 512, 1)
-    val modes = listOf(
-        BlendMode.SRC,
-        BlendMode.SRC_OVER,
-        BlendMode.MULTIPLY,
-        BlendMode.SCREEN,
-        BlendMode.OVERLAY,
-    )
+private class BlendModesInputs(val sourceImage: Image, val overlayImage: Image)
 
-    try {
-        return surfaceProvider.withSurface(512, 512) { surface ->
-            Paint().use { paint ->
-                val canvas = surface.canvas
-                var checksum = 0L
+private val inputs = BenchmarkFixture(
+    create = { BlendModesInputs(makeBlendTestImage(512, 512, 0), makeBlendTestImage(512, 512, 1)) },
+    release = {
+        it.sourceImage.close()
+        it.overlayImage.close()
+    },
+)
 
-                repeat(30) { frame ->
-                    for (mode in modes) {
-                        canvas.clear(0xFFFFFFFF.toInt())
-                        // Draw base image
-                        paint.blendMode = BlendMode.SRC
-                        canvas.drawImage(sourceImage, 0f, 0f, paint)
-                        // Composite overlay with the test blend mode
-                        paint.blendMode = mode
-                        paint.alpha = 180
-                        canvas.drawImage(overlayImage, 0f, 0f, paint)
-                        checksum += mode.ordinal.toLong() + frame
-                    }
+private val modes = listOf(
+    BlendMode.SRC,
+    BlendMode.SRC_OVER,
+    BlendMode.MULTIPLY,
+    BlendMode.SCREEN,
+    BlendMode.OVERLAY,
+)
+
+private fun runBlendModes(surfaceProvider: BenchmarkSurfaceProvider, inputs: BlendModesInputs): Long {
+    val sourceImage = inputs.sourceImage
+    val overlayImage = inputs.overlayImage
+    return surfaceProvider.withSurface(512, 512) { surface ->
+        Paint().use { paint ->
+            val canvas = surface.canvas
+            var checksum = 0L
+
+            repeat(30) { frame ->
+                for (mode in modes) {
+                    canvas.clear(0xFFFFFFFF.toInt())
+                    // Draw base image
+                    paint.blendMode = BlendMode.SRC
+                    canvas.drawImage(sourceImage, 0f, 0f, paint)
+                    // Composite overlay with the test blend mode
+                    paint.blendMode = mode
+                    paint.alpha = 180
+                    canvas.drawImage(overlayImage, 0f, 0f, paint)
+                    checksum += mode.ordinal.toLong() + frame
                 }
-                paint.alpha = 255
-                paint.blendMode = BlendMode.SRC_OVER
-                surface.flushAndSubmit()
-                checksum
             }
+            paint.alpha = 255
+            paint.blendMode = BlendMode.SRC_OVER
+            surface.flushAndSubmit()
+            checksum
         }
-    } finally {
-        sourceImage.close()
-        overlayImage.close()
     }
 }
 

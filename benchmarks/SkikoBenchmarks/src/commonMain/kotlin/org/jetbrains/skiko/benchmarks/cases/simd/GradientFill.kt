@@ -61,7 +61,7 @@ private fun runGradientFill(surfaceProvider: BenchmarkSurfaceProvider): Long {
                 ).use { shader ->
                     paint.shader = shader
                     canvas.drawRect(Rect(0f, 0f, 1024f, 512f), paint)
-                    checksum += shader.hashCode().toLong()
+                    checksum += 1L
                 }
 
                 // Radial gradient
@@ -73,7 +73,7 @@ private fun runGradientFill(surfaceProvider: BenchmarkSurfaceProvider): Long {
                 ).use { shader ->
                     paint.shader = shader
                     canvas.drawRect(Rect(0f, 512f, 1024f, 1024f), paint)
-                    checksum += shader.hashCode().toLong()
+                    checksum += 2L
                 }
 
                 // Sweep gradient
@@ -85,7 +85,7 @@ private fun runGradientFill(surfaceProvider: BenchmarkSurfaceProvider): Long {
                 ).use { shader ->
                     paint.shader = shader
                     canvas.drawOval(Rect(256f, 0f, 768f, 512f), paint)
-                    checksum += shader.hashCode().toLong()
+                    checksum += 3L
                 }
 
                 paint.shader = null
