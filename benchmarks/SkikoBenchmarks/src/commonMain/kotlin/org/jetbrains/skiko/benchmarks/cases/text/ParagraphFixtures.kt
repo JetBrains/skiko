@@ -1,5 +1,6 @@
 package org.jetbrains.skiko.benchmarks.cases.text
 
+import org.jetbrains.skia.gpu.ganesh.flushAndSubmit
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skia.paragraph.FontCollection
 import org.jetbrains.skia.paragraph.Paragraph

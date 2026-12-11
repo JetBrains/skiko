@@ -13,6 +13,7 @@ import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Point
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Shader
+import org.jetbrains.skia.gpu.ganesh.flushAndSubmit
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skiko.benchmarks.BenchmarkCase
 import org.jetbrains.skiko.benchmarks.BenchmarkSurfaceProvider
