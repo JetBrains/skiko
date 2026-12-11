@@ -283,7 +283,7 @@ kotlin {
             tasks.named("optimizeWasm"),
             wasmImports,
             coreWasmTestResources,
-            rootProject.file("src/commonTest/resources"),
+            project(":test-utils").file("src/commonMain/resources"),
         )
     }
 

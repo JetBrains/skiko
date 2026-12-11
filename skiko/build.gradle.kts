@@ -409,7 +409,7 @@ kotlin {
 
     skikoProjectContext.webTestSourceSet?.apply {
         resources.srcDirs(
-            tasks.named("optimizeWasm"), wasmImports
+            tasks.named("optimizeWasm"), wasmImports, project(":test-utils").file("src/commonMain/resources")
         )
     }
 
