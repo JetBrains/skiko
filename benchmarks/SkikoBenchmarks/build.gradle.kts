@@ -285,6 +285,7 @@ kotlin {
             kotlin.srcDir(generateBenchmarkFontData)
             dependencies {
                 implementation(libs.skiko)
+                implementation(libs.skiko.ganesh)
             }
         }
 
