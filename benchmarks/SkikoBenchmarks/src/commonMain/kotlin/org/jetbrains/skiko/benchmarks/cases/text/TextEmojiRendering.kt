@@ -1,41 +1,38 @@
 package org.jetbrains.skiko.benchmarks.cases.text
 
-import org.jetbrains.skia.FontMgr
-import org.jetbrains.skia.Paint
-import org.jetbrains.skia.impl.use
-import org.jetbrains.skia.paragraph.FontCollection
-import org.jetbrains.skia.paragraph.Paragraph
-import org.jetbrains.skia.paragraph.ParagraphBuilder
-import org.jetbrains.skia.paragraph.ParagraphStyle
 import org.jetbrains.skiko.benchmarks.BenchmarkCase
-import org.jetbrains.skiko.benchmarks.BenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.GpuBenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.RasterBenchmarkSurfaceProvider
-import kotlin.math.roundToLong
 
 /**
  * Color emoji use pre-rendered RGBA bitmaps (CBDT/CBLC, sbix) bypassing A8 mask
  * expansion and exercising the SkRasterPipeline image blit stage.
  * Validates SIMD doesn't regress the bitmap glyph path.
+ *
+ * Latin text uses the bundled font; emoji fall back to the platform font manager.
+ * On web the default font manager only provides Roboto, so emoji may render as
+ * missing-glyph boxes there, and results are not comparable with desktop targets.
  */
-val textEmojiRenderingBenchmark = BenchmarkCase("text_emoji_rendering") {
-    runTextEmojiRendering(RasterBenchmarkSurfaceProvider)
+val textEmojiRenderingBenchmark = BenchmarkCase("text_emoji_rendering",
+    tearDown = { inputs.close() },
+) {
+    paintParagraphFrames(RasterBenchmarkSurfaceProvider, inputs.get().paragraph, frames = 40)
 }
 
 val textEmojiRenderingGpuBenchmark = BenchmarkCase("text_emoji_rendering_gpu",
     isSupported = { GpuBenchmarkSurfaceProvider.isSupported() },
-    tearDown = { GpuBenchmarkSurfaceProvider.close() },
+    tearDown = {
+        inputs.close()
+        GpuBenchmarkSurfaceProvider.close()
+    },
 ) {
-    runTextEmojiRendering(GpuBenchmarkSurfaceProvider.get()!!)
+    paintParagraphFrames(GpuBenchmarkSurfaceProvider.get()!!, inputs.get().paragraph, frames = 40)
 }
 
-private fun runTextEmojiRendering(surfaceProvider: BenchmarkSurfaceProvider): Long {
-    val fontCollection = FontCollection()
-    fontCollection.setDefaultFontManager(FontMgr.default)
-    val paragraphStyle = ParagraphStyle()
-
+// Built and laid out once per case (on the first operation), released in tearDown
+private val inputs = laidOutParagraphFixture(width = 1024f) {
     // Mix of color emoji and regular text
-    val text = buildString {
+    buildString {
         repeat(10) {
             append("\uD83D\uDE00\uD83D\uDE03\uD83D\uDE04\uD83D\uDE01\uD83D\uDE06") // 😀😃😄😁😆
             append(" Hello World ")
@@ -44,32 +41,5 @@ private fun runTextEmojiRendering(surfaceProvider: BenchmarkSurfaceProvider): Lo
             append("\uD83D\uDC4D\uD83D\uDC4E\uD83D\uDC4B\u270C\uFE0F\uD83E\uDD1E") // 👍👎👋✌️🤞
             append("\n")
         }
-    }
-
-    // Pre-layout outside measurement
-    val builder = ParagraphBuilder(paragraphStyle, fontCollection)
-    builder.addText(text)
-    val paragraph = builder.build()
-    paragraph.layout(1024f)
-
-    try {
-        return surfaceProvider.withSurface(1024, 1024) { surface ->
-            Paint().use { paint ->
-                val canvas = surface.canvas
-                var checksum = 0L
-
-                repeat(40) { frame ->
-                    canvas.clear(0xFFFFFFFF.toInt())
-                    paragraph.paint(canvas, 0f, 0f)
-                    checksum += paragraph.height.roundToLong() + frame
-                }
-                surface.flushAndSubmit()
-                checksum
-            }
-        }
-    } finally {
-        paragraph.close()
-        paragraphStyle.close()
-        fontCollection.close()
     }
 }

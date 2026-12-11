@@ -12,45 +12,49 @@ import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skiko.benchmarks.BenchmarkCase
+import org.jetbrains.skiko.benchmarks.BenchmarkFixture
 import org.jetbrains.skiko.benchmarks.BenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.GpuBenchmarkSurfaceProvider
 import org.jetbrains.skiko.benchmarks.RasterBenchmarkSurfaceProvider
 
-val alphaCompositingBenchmark = BenchmarkCase("simd_alpha_compositing") {
-    runAlphaCompositing(RasterBenchmarkSurfaceProvider)
+val alphaCompositingBenchmark = BenchmarkCase("simd_alpha_compositing",
+    tearDown = { layers.close() },
+) {
+    runAlphaCompositing(RasterBenchmarkSurfaceProvider, layers.get())
 }
 
 val alphaCompositingGpuBenchmark = BenchmarkCase("simd_alpha_compositing_gpu",
     isSupported = { GpuBenchmarkSurfaceProvider.isSupported() },
-    tearDown = { GpuBenchmarkSurfaceProvider.close() },
+    tearDown = {
+        layers.close()
+        GpuBenchmarkSurfaceProvider.close()
+    },
 ) {
-    runAlphaCompositing(GpuBenchmarkSurfaceProvider.get()!!)
+    runAlphaCompositing(GpuBenchmarkSurfaceProvider.get()!!, layers.get())
 }
 
-private fun runAlphaCompositing(surfaceProvider: BenchmarkSurfaceProvider): Long {
-    val layers = Array(12) { index ->
-        makeColorLayer(512, 512, index)
-    }
-    try {
-        return surfaceProvider.withSurface(512, 512) { surface ->
-            Paint().use { paint ->
-                val canvas = surface.canvas
-                var checksum = 0L
-                repeat(20) { frame ->
-                    canvas.clear(0xFFFFFFFF.toInt())
-                    paint.blendMode = BlendMode.SRC_OVER
-                    layers.forEachIndexed { index, layer ->
-                        paint.alpha = (80 + (index * 15 + frame * 3) % 176)
-                        canvas.drawImage(layer, 0f, 0f, paint)
-                        checksum += paint.alpha.toLong()
-                    }
-                    surface.flushAndSubmit()
+private val layers = BenchmarkFixture(
+    create = { List(12) { index -> makeColorLayer(512, 512, index) } },
+    release = { it.forEach(Image::close) },
+)
+
+private fun runAlphaCompositing(surfaceProvider: BenchmarkSurfaceProvider, layers: List<Image>): Long {
+    return surfaceProvider.withSurface(512, 512) { surface ->
+        Paint().use { paint ->
+            val canvas = surface.canvas
+            var checksum = 0L
+            repeat(20) { frame ->
+                canvas.clear(0xFFFFFFFF.toInt())
+                paint.blendMode = BlendMode.SRC_OVER
+                layers.forEachIndexed { index, layer ->
+                    paint.alpha = (80 + (index * 15 + frame * 3) % 176)
+                    canvas.drawImage(layer, 0f, 0f, paint)
+                    checksum += paint.alpha.toLong()
                 }
-                checksum
+                surface.flushAndSubmit()
             }
+            checksum
         }
-    } finally {
-        layers.forEach { it.close() }
     }
 }
 

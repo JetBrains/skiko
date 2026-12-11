@@ -5,7 +5,6 @@ package org.jetbrains.skiko.benchmarks.cases.simd
  * Targets SIMD-accelerated defiltering (PNG) and IDCT/color conversion (JPEG).
  */
 
-import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
@@ -13,20 +12,28 @@ import org.jetbrains.skia.PaintMode
 import org.jetbrains.skia.Surface
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skiko.benchmarks.BenchmarkCase
-import org.jetbrains.skiko.benchmarks.BenchmarkSurfaceProvider
+import org.jetbrains.skiko.benchmarks.BenchmarkFixture
 import org.jetbrains.skiko.benchmarks.RasterBenchmarkSurfaceProvider
 
-val imageDecodePngBenchmark = BenchmarkCase("simd_image_decode_png", warmups = 3, iterations = 15) {
-    runImageDecode(EncodedImageFormat.PNG)
+val imageDecodePngBenchmark = BenchmarkCase("simd_image_decode_png", warmups = 3, iterations = 15,
+    tearDown = { encodedPng.close() },
+) {
+    runImageDecode(encodedPng.get())
 }
 
-val imageDecodeJpegBenchmark = BenchmarkCase("simd_image_decode_jpeg", warmups = 3, iterations = 15) {
-    runImageDecode(EncodedImageFormat.JPEG)
+val imageDecodeJpegBenchmark = BenchmarkCase("simd_image_decode_jpeg", warmups = 3, iterations = 15,
+    tearDown = { encodedJpeg.close() },
+) {
+    runImageDecode(encodedJpeg.get())
 }
 
-private fun runImageDecode(format: EncodedImageFormat): Long {
+// Encoded once per case (on the first operation); only decoding and drawing are measured
+private val encodedPng = BenchmarkFixture(create = { encodeSourceImage(EncodedImageFormat.PNG) }, release = {})
+private val encodedJpeg = BenchmarkFixture(create = { encodeSourceImage(EncodedImageFormat.JPEG) }, release = {})
+
+private fun encodeSourceImage(format: EncodedImageFormat): ByteArray {
     // Create a colorful source image and encode it
-    val encodedBytes = Surface.makeRasterN32Premul(1024, 1024).use { surface ->
+    return Surface.makeRasterN32Premul(1024, 1024).use { surface ->
         Paint().use { paint ->
             val canvas = surface.canvas
             canvas.clear(0xFFFFFFFF.toInt())
@@ -40,16 +47,15 @@ private fun runImageDecode(format: EncodedImageFormat): Long {
                     canvas.drawRect(x.toFloat(), y.toFloat(), (x + 4).toFloat(), (y + 4).toFloat(), paint)
                 }
             }
-            val image = surface.makeImageSnapshot()
-            try {
+            surface.makeImageSnapshot().use { image ->
                 val data = image.encodeToData(format, 90) ?: error("Failed to encode image")
-                data.bytes
-            } finally {
-                image.close()
+                data.use { it.bytes }
             }
         }
     }
+}
 
+private fun runImageDecode(encodedBytes: ByteArray): Long {
     // Decode repeatedly and draw to surface (exercises SIMD defiltering/color conversion)
     return RasterBenchmarkSurfaceProvider.withSurface(1024, 1024) { surface ->
         Paint().use { paint ->
