@@ -89,6 +89,36 @@ SIMPLE            warmed repeated operation timing; default mode
 STARTUP           first operation timing with no warmup
 ```
 
+## Writing Benchmarks
+
+Each `BenchmarkCase.operation` is called repeatedly (warmups plus measured iterations), so it
+should only contain the work the benchmark claims to measure:
+
+- Build expensive, immutable inputs (source images, filters, fonts, text blobs, laid-out
+  paragraphs) in a `BenchmarkFixture`. The fixture is created on the first `operation()` call,
+  so `SIMPLE` excludes it (it happens during warmups) and `STARTUP` includes it as a first-use cost.
+- Release the fixture in `BenchmarkCase.tearDown`, before `GpuBenchmarkSurfaceProvider.close()`
+  for GPU cases. Raster and GPU variants in one file can share a fixture, because `close()` is
+  idempotent and the next `get()` recreates it.
+- Close every Skia object that is created inside `operation()` in the same iteration (`use` or
+  `try/finally`), so results do not depend on GC or finalizer timing.
+- Keep checksums deterministic: do not use `hashCode()` or `uniqueId` of native wrappers.
+
+Text benchmarks must use `BenchmarkFonts` instead of `Font(null, ...)`, which resolves to an
+empty typeface and draws nothing. `BenchmarkFonts` provides JetBrains Mono Regular from
+`fonts/` (OFL, see `fonts/OFL.txt`). The `generateBenchmarkFontData` Gradle task embeds the font
+into generated common sources, so it is available synchronously and identically on every target.
+Use `BenchmarkFonts.font(size)` together with `Font.getStringGlyphs` or `BenchmarkFonts.textBlob`
+for glyph blobs, and `BenchmarkFonts.paragraphFontCollection()` with
+`BenchmarkFonts.paragraphStyle(size)` for paragraphs. The paragraph collection falls back to
+`FontMgr.default` for scripts that the bundled font does not cover (CJK, Arabic, emoji). On web
+that fallback only provides Roboto, so such glyphs may render as missing-glyph boxes there.
+
+Results recorded before text benchmarks switched to the bundled font, and before setup moved
+into fixtures, are not comparable with newer results. Text benchmarks now draw real glyphs, so
+they get slower. Benchmarks that used to rebuild their inputs in every iteration get much faster
+in `SIMPLE`.
+
 ## Compare Artifacts
 
 ```bash
