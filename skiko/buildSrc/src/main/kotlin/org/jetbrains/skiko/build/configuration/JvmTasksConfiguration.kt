@@ -1,5 +1,7 @@
 package org.jetbrains.skiko.build.configuration
 
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
@@ -8,19 +10,25 @@ import org.gradle.api.artifacts.Configuration
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.attributes.Usage
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.FileCollection
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.testing.Test
 import org.gradle.crypto.checksum.Checksum
+import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.named
+import org.gradle.kotlin.dsl.project
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.skiko.build.context.SkikoModuleKind
 import org.jetbrains.skiko.build.context.SkikoProjectContext
+import org.jetbrains.skiko.build.context.jvmTestSourceSet
 import org.jetbrains.skiko.build.context.registerOrGetSkiaDirProvider
 import org.jetbrains.skiko.build.cpp.CompileSkikoCppTask
 import org.jetbrains.skiko.build.cpp.CompileSkikoObjCTask
@@ -803,6 +811,51 @@ fun SkikoProjectContext.createSkikoJvmJarTask(
     val skikoJvmRuntimeJar = skikoJvmRuntimeJarTask(os, arch, commonJar, nativeFiles)
     allJvmRuntimeJars[os to arch] = skikoJvmRuntimeJar
     return skikoJvmRuntimeJar
+}
+
+fun KotlinMultiplatformAndroidLibraryTarget.configureAndroidDeviceTest() {
+    withDeviceTest {
+        instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+}
+
+fun SkikoProjectContext.configureAndroidTestInputs(vararg nativeDependencies: String) = with(project) {
+    val sharedTests = jvmTestSourceSet ?: kotlin.sourceSets.getByName("commonTest")
+    kotlin.sourceSets.named("androidDeviceTest") {
+        dependsOn(sharedTests)
+    }
+
+    val arch = skiko.targetArch
+    val abi = when (arch) {
+        Arch.X64 -> "x86_64"
+        Arch.Arm64 -> "arm64-v8a"
+        else -> error("Unsupported Android test architecture: $arch")
+    }
+    val nativeLibraries = jvmLinkedLibraryFor(OS.Android, arch, "androidTestNativeLibraries")
+    (listOf(path) + nativeDependencies).forEach { module ->
+        dependencies.add(nativeLibraries.name, dependencies.project(module))
+    }
+    val stageNativeLibraries = tasks.register<StageAndroidTestLibraries>("stageAndroidTestLibraries") {
+        outputDirectory.set(layout.buildDirectory.dir("android-test/jniLibs"))
+        into(outputDirectory)
+        into(abi) {
+            from(nativeLibraries)
+        }
+    }
+
+    extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
+        onVariants { variant ->
+            variant.deviceTests.values.forEach { deviceTest ->
+                checkNotNull(deviceTest.sources.jniLibs)
+                    .addGeneratedSourceDirectory(stageNativeLibraries, StageAndroidTestLibraries::outputDirectory)
+            }
+        }
+    }
+}
+
+abstract class StageAndroidTestLibraries : Sync() {
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
 }
 
 fun SkikoProjectContext.skikoRuntimeDirForTestsTask(

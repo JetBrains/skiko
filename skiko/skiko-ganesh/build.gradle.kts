@@ -12,6 +12,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.skiko.build.configuration.SideWasmImportsGeneratorPlugin
+import org.jetbrains.skiko.build.configuration.configureAndroidDeviceTest
+import org.jetbrains.skiko.build.configuration.configureAndroidTestInputs
 import org.jetbrains.skiko.build.configuration.configureIOSTestsWithMetal
 import org.jetbrains.skiko.build.configuration.configureNativeTarget
 import org.jetbrains.skiko.build.configuration.configureSignAndPublishDependencies
@@ -187,7 +189,7 @@ kotlin {
             compileSdk = 35
             minSdk = 24
             withJava()
-            withHostTest {}
+            configureAndroidDeviceTest()
 
             compilerOptions {
                 jvmTarget.set(JvmTarget.JVM_11)
@@ -330,6 +332,7 @@ if (supportWeb) {
 }
 
 if (supportAndroid) {
+    ganeshProjectContext.configureAndroidTestInputs(":")
     val os = OS.Android
     val skikoAndroidArtifact by project.tasks.registering(Jar::class) {
         archiveBaseName.set("skiko-ganesh-android")
