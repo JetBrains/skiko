@@ -9,7 +9,7 @@ import kotlin.test.assertFailsWith
 @OptIn(ExperimentalSkikoApi::class)
 class VulkanInteropTest {
     @Test
-    fun `makeVulkan validates required handles`() {
+    fun makeVulkanValidatesRequiredHandles() {
         assertFailsWith<IllegalArgumentException> {
             DirectContext.makeVulkan(
                 instancePtr = NullPointer,
@@ -25,7 +25,7 @@ class VulkanInteropTest {
     }
 
     @Test
-    fun `makeVulkan backend render target validates required arguments`() {
+    fun makeVulkanBackendRenderTargetValidatesRequiredArguments() {
         assertFailsWith<IllegalArgumentException> {
             BackendRenderTarget.makeVulkan(
                 width = 1,

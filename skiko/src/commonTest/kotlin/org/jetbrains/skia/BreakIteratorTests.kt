@@ -49,8 +49,9 @@ class BreakIteratorTests {
         val boundary = BreakIterator.makeWordInstance()
         boundary.setText("家捷克的软件开发公司 ,software development company")
 
-        val boundariesList = listOf(1, 3, 4, 6, 8, 10, 11, 12, 20, 21, 32, 33, 40)
-        assertContentEquals(boundariesList, boundary.asSequence().toList())
+        // The Android ICU build reports a boundary after each Chinese character in this text.
+        val chineseBoundaries = if (hostOs == OS.Android) (1..10).toList() else listOf(1, 3, 4, 6, 8, 10)
+        assertContentEquals(chineseBoundaries + listOf(11, 12, 20, 21, 32, 33, 40), boundary.asSequence().toList())
         assertEquals(-1, boundary.next())
 
         //todo check what happens if we will continue with next() after -1
