@@ -6,7 +6,12 @@
 void* loadXrandr() {
     static void* result = nullptr;
     if (result != nullptr) return result;
-    result = dlopen("libXrandr.so", RTLD_LAZY | RTLD_LOCAL);
+    // Runtime packages such as Ubuntu's libxrandr2 ship only libXrandr.so.2; the unversioned
+    // name comes with the development package.
+    result = dlopen("libXrandr.so.2", RTLD_LAZY | RTLD_LOCAL);
+    if (!result) {
+        result = dlopen("libXrandr.so", RTLD_LAZY | RTLD_LOCAL);
+    }
     return result;
 }
 
