@@ -110,9 +110,20 @@ kotlin {
         implementation(libs.coroutines.core)
     }
 
-    if (supportAwt) {
+    if (supportAwt || supportAndroid) {
         sourceSets.jvmMain.dependencies {
             implementation(kotlin("test-junit"))
+        }
+    }
+
+    if (supportAndroid) {
+        sourceSets.named("androidMain") {
+            if (supportAwt) {
+                dependsOn(sourceSets.getByName("jvmMain"))
+            }
+            dependencies {
+                api(libs.androidx.test.runner)
+            }
         }
     }
 }

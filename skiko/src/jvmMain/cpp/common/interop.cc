@@ -600,9 +600,10 @@ namespace skija {
 
         bool onFilter(jobject obj, SkPaint& paint) {
             JNIEnv *env;
-            _vm->AttachCurrentThread(AS_JNI_ENV_PTR(&env), NULL);
+            bool wasDetached = _vm->GetEnv(reinterpret_cast<void**>(&env), SKIKO_JNI_VERSION) == JNI_EDETACHED;
+            if (_vm->AttachCurrentThread(AS_JNI_ENV_PTR(&env), NULL) != JNI_OK) return false;
             jboolean result = env->CallBooleanMethod(obj, onFilterId, reinterpret_cast<jlong>(&paint));
-            _vm->DetachCurrentThread();
+            if (wasDetached) _vm->DetachCurrentThread();
             return result;
         }
 
@@ -612,9 +613,10 @@ namespace skija {
 
         void detach(jobject obj) {
             JNIEnv *env;
-            _vm->AttachCurrentThread(AS_JNI_ENV_PTR(&env), NULL);
+            bool wasDetached = _vm->GetEnv(reinterpret_cast<void**>(&env), SKIKO_JNI_VERSION) == JNI_EDETACHED;
+            if (_vm->AttachCurrentThread(AS_JNI_ENV_PTR(&env), NULL) != JNI_OK) return;
             env->DeleteGlobalRef(obj);
-            _vm->DetachCurrentThread();
+            if (wasDetached) _vm->DetachCurrentThread();
         }
     }
 

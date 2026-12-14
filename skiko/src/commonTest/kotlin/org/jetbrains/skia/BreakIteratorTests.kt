@@ -41,9 +41,8 @@ class BreakIteratorTests {
     @SkipJsTarget
     @SkipWasmTarget
     fun breakIteratorWordInstanceTest() {
-        // Wasm and iOS builds of Skia do not include required data to implement those iterators,
-        // see `third_party/externals/icu/flutter/README.md`.
-        if (hostOs == OS.Ios || hostOs == OS.Tvos)
+        // Android, iOS, and tvOS builds lack the full ICU dictionary for Chinese word segmentation.
+        if (hostOs == OS.Ios || hostOs == OS.Tvos || hostOs == OS.Android)
             return
 
         val boundary = BreakIterator.makeWordInstance()

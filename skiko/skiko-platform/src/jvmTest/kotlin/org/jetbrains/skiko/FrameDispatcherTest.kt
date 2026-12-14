@@ -10,7 +10,7 @@ class FrameDispatcherTest {
     private var frameCount = 0
 
     @Test
-    fun `shouldn't call onFrame after the creating`() = runTest {
+    fun shouldNotCallOnFrameAfterTheCreating() = runTest {
         val frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
         }
@@ -22,7 +22,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame after creating`() = runTest {
+    fun scheduleFrameAfterCreating() = runTest {
         val frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
         }
@@ -35,7 +35,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame multiple times after creating`() = runTest {
+    fun scheduleFrameMultipleTimesAfterCreating() = runTest {
         val frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
         }
@@ -51,7 +51,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame second time after first onFrame`() = runTest {
+    fun scheduleFrameSecondTimeAfterFirstOnFrame() = runTest {
         val frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
         }
@@ -66,7 +66,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame second time twice after first onFrame`() = runTest {
+    fun scheduleFrameSecondTimeTwiceAfterFirstOnFrame() = runTest {
         val frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
         }
@@ -82,7 +82,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame during onFrame`() = runTest {
+    fun scheduleFrameDuringOnFrame() = runTest {
         lateinit var frameDispatcher: FrameDispatcher
         frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
@@ -105,7 +105,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `scheduleFrame multiple times during onFrame`() = runTest {
+    fun scheduleFrameMultipleTimesDuringOnFrame() = runTest {
         lateinit var frameDispatcher: FrameDispatcher
         frameDispatcher = FrameDispatcher(scope = this) {
             frameCount++
@@ -130,7 +130,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `cancel coroutine scope`() = runTest {
+    fun cancelCoroutineScope() = runTest {
         lateinit var frameDispatcher: FrameDispatcher
         val scope = CoroutineScope(coroutineContext + Job())
         frameDispatcher = FrameDispatcher(scope) {
@@ -157,7 +157,7 @@ class FrameDispatcherTest {
     }
 
     @Test
-    fun `perform tasks scheduled in the frame after the frame`() {
+    fun performTasksScheduledInTheFrameAfterTheFrame() {
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val history = mutableListOf<String>()
 
