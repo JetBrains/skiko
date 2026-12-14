@@ -153,6 +153,7 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
             android {
                 // Hack to fix problem with linker not always finding certain declarations.
                 directStaticSkiaLibs("skia")
+                staticSkiaLibs("raw_ptr", "allocator_core", "allocator_base")
             }
         }
         native {

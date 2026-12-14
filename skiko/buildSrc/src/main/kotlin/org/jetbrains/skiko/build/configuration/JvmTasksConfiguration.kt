@@ -612,6 +612,7 @@ fun SkikoProjectContext.createLinkJvmBindings(
                 "-landroid",
                 "-latomic",
                 "-Wl,--gc-sections",
+                "-Wl,--no-undefined",
             )
             androidFlags.addAll(resolvedBinaryInputs.dynamicLibNames.map { "-l$it" })
             androidFlags.addAll(resolvedBinaryInputs.directStaticArchivePaths)
