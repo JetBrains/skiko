@@ -64,6 +64,7 @@ import org.jetbrains.skiko.build.dependencies.registerAdditionalLibraries
 import org.jetbrains.skiko.build.publishing.declarePublications
 import org.jetbrains.skiko.build.utils.Arch
 import org.jetbrains.skiko.build.utils.OS
+import org.jetbrains.skiko.build.utils.SkiaBuildType
 import org.jetbrains.skiko.build.utils.SkikoArtifacts
 import org.jetbrains.skiko.build.utils.SkikoProperties
 import org.jetbrains.skiko.build.utils.hostOs
@@ -117,6 +118,9 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
         jvm {
             macos {
                 staticSkiaLibs("piex", "dng_sdk")
+                if (buildType == SkiaBuildType.DEBUG) {
+                    staticSkiaLibs("allocator_base")
+                }
                 linkFlags("-lobjc")
                 frameworks(
                     "AppKit",
