@@ -214,6 +214,7 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
             )
             linkFlags(
                 "-s", "MAIN_MODULE=2",
+                "-s", "DYNAMIC_EXECUTION=0",
                 "-s", "AUTOLOAD_DYLIBS=0",
                 "-l", "GL",
                 "-s", "MAX_WEBGL_VERSION=2",
