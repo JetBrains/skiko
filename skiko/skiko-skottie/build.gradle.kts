@@ -130,7 +130,7 @@ kotlin {
 
     if (supportAndroid) {
         targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
-            namespace = "org.jetbrains.skiko"
+            namespace = "org.jetbrains.skiko.skottie"
             testNamespace = "org.jetbrains.skiko.skottie.test"
             compileSdk = 35
             minSdk = 24
