@@ -20,7 +20,7 @@ private class DemoApp: SkikoRenderDelegate {
 
     private val textPaint = Paint().apply {
         color = Color.RED
-        setStroke(false)C
+        setStroke(false)
     }
 
     private val typeface: Typeface? = FontMgr.default.matchFamilyStyle( "Roboto", FontStyle.NORMAL)
