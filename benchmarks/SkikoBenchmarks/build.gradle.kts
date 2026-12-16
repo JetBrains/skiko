@@ -278,7 +278,7 @@ kotlin {
     }
 
     if (isWebTargetEnabled) {
-        js(IR) {
+        js {
             browser {
                 commonWebpackConfig {
                     outputFileName = "skiko-benchmarks.js"
