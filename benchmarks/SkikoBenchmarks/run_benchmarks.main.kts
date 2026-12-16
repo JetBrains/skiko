@@ -28,7 +28,7 @@ enum class BenchmarkServerState {
 }
 
 val BENCHMARK_SERVER_PORT = 8090
-val WEB_BENCHMARK_TIMEOUT_MS = 5 * 60 * 1000L
+val WEB_BENCHMARK_TIMEOUT_MS = 30 * 60 * 1000L
 val projectDir = findBenchmarkProjectDir()
 val repoRoot = projectDir.parentFile.parentFile
 val gradlew = repoRoot.resolve("gradlew")
@@ -218,7 +218,7 @@ fun executeGradleBenchmark(
     val exitCode = if (isServerStopped != null) {
         browserUrl?.let { openWithPlaywrightIfAvailable(it) }
 
-        println("Waiting for benchmarks to complete (timeout 5m)...")
+        println("Waiting for benchmarks to complete (timeout ${WEB_BENCHMARK_TIMEOUT_MS / 60_000}m)...")
         val startTime = System.currentTimeMillis()
         var completed = false
         var gradleExitCode: Int? = null
@@ -291,7 +291,7 @@ fun openWithPlaywrightIfAvailable(url: String) {
             await page.waitForFunction(
                 () => document.getElementById('status')?.textContent === 'Done',
                 null,
-                { timeout: 300000 }
+                { timeout: $WEB_BENCHMARK_TIMEOUT_MS }
             );
             await browser.close();
         })();
