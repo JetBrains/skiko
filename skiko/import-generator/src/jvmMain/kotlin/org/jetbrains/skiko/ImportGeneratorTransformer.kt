@@ -36,7 +36,7 @@ internal class ImportGeneratorTransformer(
         (argumentMapping[Name.identifier(value)] as IrConst).value as String
 
     @OptIn(UnsafeDuringIrConstructionAPI::class, DeprecatedForRemovalCompilerApi::class)
-    private fun IrFunction.addWasmImportAnnotation(name: String) {
+    private fun IrFunction.addWasmImportAnnotation(name: String, resolvedName: String) {
         val annotationClass = pluginContext.referenceClass(
             ClassId.fromString("kotlin/wasm/WasmImport")
         ) ?: return
@@ -63,7 +63,7 @@ internal class ImportGeneratorTransformer(
             startOffset,
             endOffset,
             pluginContext.irBuiltIns.stringType,
-            name
+            resolvedName
         )
 
         annotations += annotationCall
@@ -129,7 +129,7 @@ internal class ImportGeneratorTransformer(
             val resolvedName = '_' + name
             addJsNameAnnotation(resolvedName)
             addJsQualifierAnnotation("__SKIKO__")
-            addWasmImportAnnotation(resolvedName)
+            addWasmImportAnnotation(name, resolvedName)
 
             exportSymbols.getOrPut(moduleName) { mutableSetOf() }.add(resolvedName)
             if (returnType.isBoolean()) {
