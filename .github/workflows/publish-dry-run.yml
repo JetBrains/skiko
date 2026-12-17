@@ -32,6 +32,14 @@ jobs:
             ./gradlew --no-daemon --stacktrace \
               packageRelease
 
+      - uses: ./.github/actions/docker-skiko-run
+        name: 'Check Android Extensions Sample'
+        with:
+          image_name: linux-compat
+          working_directory: samples/SkikoExtensionsSample
+          command: |
+            ./gradlew --no-daemon --stacktrace :androidApp:packageRelease
+
   Web:
     name: 'Web Publish Dry Run'
     runs-on: ubuntu-24.04

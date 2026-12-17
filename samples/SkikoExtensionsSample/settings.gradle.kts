@@ -14,3 +14,5 @@ pluginManagement {
 }
 
 rootProject.name = "SkikoExtensionsSample"
+
+include(":androidApp")
