@@ -13,6 +13,7 @@ import org.jetbrains.skiko.OS
 import org.jetbrains.skiko.hostOs
 import org.jetbrains.skiko.kotlinBackend
 import org.jetbrains.skiko.tests.runTest
+import kotlin.math.abs
 import kotlin.test.*
 
 private fun isMac() = (hostOs == OS.MacOS)
@@ -104,6 +105,32 @@ class FontTests {
                 assertTrue(bounds.height > 0f)
                 assertTrue(bounds.top < 0f)
                 assertEquals(Rect(0f, 0f, 0f, 0f), font.measureText(""))
+            }
+        }
+    }
+
+    // SKIKO-995: on Native and web, text arrives as UTF-8 and was read as UTF-16.
+    // A monospaced font hides the error, so use a proportional one.
+    @Test
+    fun measureTextMatchesGlyphAdvancesForProportionalFont() = runTest {
+        Typeface.makeFromResource("./fonts/Inter-V.ttf").use { typeface ->
+            Font(typeface, 24f).use { font ->
+                for (text in listOf("Hello, World!", "iiiiWWWW", "Größenänderung é ñ ß", "a😀b", "")) {
+                    val glyphs = font.getStringGlyphs(text)
+                    val expectedWidth = font.getWidths(glyphs).sum()
+
+                    assertEquals(glyphs.size, font.getStringGlyphsCount(text), "glyph count of \"$text\"")
+
+                    val width = font.measureTextWidth(text)
+                    assertTrue(abs(expectedWidth - width) < 0.01f, "width of \"$text\": expected $expectedWidth, got $width")
+
+                    // Ink bounds differ from the advance by the side bearings, so only check they are in range.
+                    val bounds = font.measureText(text)
+                    assertTrue(
+                        abs(expectedWidth - bounds.width) <= 0.1f * expectedWidth + 4f,
+                        "bounds of \"$text\": expected about $expectedWidth, got ${bounds.width}"
+                    )
+                }
             }
         }
     }

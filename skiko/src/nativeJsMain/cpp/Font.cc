@@ -216,17 +216,20 @@ SKIKO_EXPORT KShort org_jetbrains_skia_Font__1nGetUTF32Glyph
 }
 
 SKIKO_EXPORT KInt org_jetbrains_skia_Font__1nGetStringGlyphsCount
-  (KNativePointer ptr, char* str, KInt len) {
+  (KNativePointer ptr, KInteropPointer str, KInt len) {
+  // str is zero-terminated UTF-8; len is the UTF-16 length of the Kotlin String and is not used here.
   SkFont* instance = reinterpret_cast<SkFont*>(ptr);
-  return instance->countText(str, len * sizeof(KChar), SkTextEncoding::kUTF16);
+  SkString text = skString(str);
+  return instance->countText(text.c_str(), text.size(), SkTextEncoding::kUTF8);
 }
 
 SKIKO_EXPORT void org_jetbrains_skia_Font__1nMeasureText
   (KNativePointer ptr, KInteropPointer str, KInt len, KNativePointer paintPtr, KFloat* res) {
     SkFont* instance = reinterpret_cast<SkFont*>(ptr);
     SkPaint* paint = reinterpret_cast<SkPaint*>(paintPtr);
+    SkString text = skString(str);
     SkRect bounds;
-    instance->measureText(str, len * sizeof(KChar), SkTextEncoding::kUTF16, &bounds, paint);
+    instance->measureText(text.c_str(), text.size(), SkTextEncoding::kUTF8, &bounds, paint);
 
     res[0] = bounds.left();
     res[1] = bounds.top();
@@ -236,10 +239,11 @@ SKIKO_EXPORT void org_jetbrains_skia_Font__1nMeasureText
 
 
 SKIKO_EXPORT KFloat org_jetbrains_skia_Font__1nMeasureTextWidth
-  (KNativePointer ptr, char* str, KInt len, KNativePointer paintPtr) {
+  (KNativePointer ptr, KInteropPointer str, KInt len, KNativePointer paintPtr) {
     SkFont* instance = reinterpret_cast<SkFont*>(ptr);
     SkPaint* paint = reinterpret_cast<SkPaint*>(paintPtr);
-    return instance->measureText(str, len * sizeof(KChar), SkTextEncoding::kUTF16, nullptr, paint);
+    SkString text = skString(str);
+    return instance->measureText(text.c_str(), text.size(), SkTextEncoding::kUTF8, nullptr, paint);
 }
 
 
