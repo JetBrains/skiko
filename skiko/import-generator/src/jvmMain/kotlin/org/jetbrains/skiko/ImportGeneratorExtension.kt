@@ -57,13 +57,16 @@ internal class ImportGeneratorExtension(
                 let api = Object.create(null);
                 globalThis.__SKIKO__ = globalThis.__SKIKO__ || Object.create(null);
 
-                const exportSymbols =  ${importGenerator.getExportSymbols().get(moduleName)!!.serializeAsJsSet()};
+                const exportSymbols =  ${importGenerator.getExportSymbols()[moduleName].orEmpty().serializeAsJsSet()};
                 const booleanSymbols = ${importGenerator.getBooleanExportSymbols().serializeAsJsSet()};
+
+                for (const sym of exportSymbols) {
+                    globalThis.__SKIKO__[sym] = (...a) => api[sym](...a);
+                }
 
                 awaitSkiko.then((module) => {
                     for (const sym of exportSymbols) {
                         api[sym] = booleanSymbols.has(sym) ?  (...a) => !!module[sym](...a): module[sym];
-                        globalThis.__SKIKO__[sym] = api[sym];
                     }
                 })
             """.trimIndent())
