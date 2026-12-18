@@ -51,9 +51,7 @@ internal class ImportGeneratorExtension(
                   }
                   return origInstantiateStreaming.call(WebAssembly, source, importObject);
                 };
-            """.trimIndent())
-
-            writer.appendLine("""
+                
                 let api = Object.create(null);
                 globalThis.__SKIKO__ = globalThis.__SKIKO__ || Object.create(null);
 
