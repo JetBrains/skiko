@@ -23,6 +23,7 @@ abstract class CanvasRenderer(
     width: Int,
     height: Int,
     requestedSampleCount: Int = 1, // it must be the actual sampling from the current webgl context.
+    highRefreshRate: Boolean,
 ) {
     var width: Int = width
         private set
@@ -54,8 +55,7 @@ abstract class CanvasRenderer(
         initCanvas()
     }
 
-    private val requestAnimationFrameCallback: (timestamp: Double) -> Unit = callback@{ timestamp ->
-        redrawScheduled = false
+    private val frameScheduler = WebFrameScheduler(highRefreshRate) callback@{ timestamp ->
         if (isDisposed) return@callback
 
         GL.makeContextCurrent(contextPointer)
@@ -65,6 +65,11 @@ abstract class CanvasRenderer(
         drawFrame(timestamp)
         surface?.flushAndSubmit()
         context.flush()
+    }
+
+    /** Switches frame scheduling without recreating the drawing surface or WebGL context. */
+    fun setHighRefreshRateEnabled(enabled: Boolean) {
+        if (!isDisposed) frameScheduler.setHighRefreshRateEnabled(enabled)
     }
 
     /**
@@ -120,6 +125,7 @@ abstract class CanvasRenderer(
     fun dispose() {
         if (isDisposed) return
         isDisposed = true
+        frameScheduler.dispose()
         GL.makeContextCurrent(contextPointer)
         disposeCanvas()
         canvas = null
@@ -133,25 +139,13 @@ abstract class CanvasRenderer(
      */
     abstract fun drawFrame(currentTimestamp: Double)
 
-    private var redrawScheduled = false
-
     /**
      * Schedules a call to [drawFrame] to the appropriate moment.
      */
-    @OptIn(ExperimentalWasmJsInterop::class)
     fun needRedraw() {
-        if (isDisposed || redrawScheduled) {
-            return
-        }
-        redrawScheduled = true
-        windowRequestAnimationFrame(requestAnimationFrameCallback)
+        if (!isDisposed) frameScheduler.requestFrame()
     }
 }
-
-@OptIn(ExperimentalWasmJsInterop::class)
-private fun windowRequestAnimationFrame(callback: (Double) -> Unit) : Int =
-    //language=JavaScript
-    js("window.requestAnimationFrame(callback)")
 
 @InternalSkikoApi
 external interface GLInterface {
