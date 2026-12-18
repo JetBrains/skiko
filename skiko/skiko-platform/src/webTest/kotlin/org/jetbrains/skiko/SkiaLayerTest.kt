@@ -245,7 +245,81 @@ class SkiaLayerTest {
             }
         }
     }
+
+    @Test
+    fun drawsAgainAfterContextIsRestored() = runTest {
+        withLayer(100, 100) { canvas, layer ->
+            val renderDelegate = TestRenderDelegate(fillColor = Color.RED)
+            layer.renderDelegate = renderDelegate
+            layer.attachTo(canvas)
+            layer.requestAndAwaitRender()
+            assertEquals(1, renderDelegate.renders)
+
+            awaitEvent(canvas, "webglcontextlost") { loseContext(canvas) }
+            layer.requestAndAwaitRender()
+            assertEquals(1, renderDelegate.renders, "no frame is drawn while the context is lost")
+
+            awaitEvent(canvas, "webglcontextrestored") { restoreContext(canvas) }
+            renderDelegate.resetAsserts()
+            awaitAnimationFrame()
+            assertEquals(2, renderDelegate.renders, "the restore must redraw on its own")
+            renderDelegate.assertRendered(100, 100, Color.RED, "frame after restore")
+        }
+    }
+
+    @Test
+    fun resizeWhileContextIsLostAppliesOnRestore() = runTest {
+        withLayer(100, 100) { canvas, layer ->
+            val renderDelegate = TestRenderDelegate(fillColor = Color.RED)
+            layer.renderDelegate = renderDelegate
+            layer.attachTo(canvas)
+            layer.requestAndAwaitRender()
+
+            awaitEvent(canvas, "webglcontextlost") { loseContext(canvas) }
+            canvas.width = 200
+            canvas.height = 150
+            layer.resize(200, 150)
+            awaitEvent(canvas, "webglcontextrestored") { restoreContext(canvas) }
+            awaitAnimationFrame()
+
+            renderDelegate.assertRendered(200, 150, Color.RED, "frame after restore")
+        }
+    }
+
+    @Test
+    fun detachStopsHandlingContextLoss() = runTest {
+        withLayer(100, 100) { canvas, layer ->
+            layer.attachTo(canvas)
+            layer.detach()
+
+            val restoreRequested = awaitEvent(canvas, "webglcontextlost") { loseContext(canvas) }
+
+            assertFalse(restoreRequested, "a detached layer must not handle events of its old canvas")
+        }
+    }
+
+    @Test
+    fun restoreReplacesTheContextHandle() = runTest {
+        withLayer(100, 100) { canvas, layer ->
+            layer.attachTo(canvas)
+            val handles = registeredGlContexts(GL)
+
+            awaitEvent(canvas, "webglcontextlost") { loseContext(canvas) }
+            awaitEvent(canvas, "webglcontextrestored") { restoreContext(canvas) }
+
+            assertEquals(handles, registeredGlContexts(GL), "the restore must unregister the previous handle")
+            assertTrue(isCanvasContextRegistered(GL, canvas), "the canvas must still point at its registered handle")
+        }
+    }
 }
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun registeredGlContexts(gl: GLInterface): Int =
+    js("Object.values(gl.contexts).filter(function(c) { return c; }).length")
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun isCanvasContextRegistered(gl: GLInterface, canvas: HTMLCanvasElement): Boolean =
+    js("!!canvas.GLctxObject && gl.contexts[canvas.GLctxObject.handle] === canvas.GLctxObject")
 
 //language=js
 private fun testContextAttributes(enableAntialias: Boolean): EmscriptenWebGLContextAttributes = js(
@@ -305,6 +379,31 @@ private fun assertNoGlError(canvas: HTMLCanvasElement, message: String) {
 private suspend fun awaitAnimationFrame(): Double = suspendCoroutine { cont ->
     windowRequestAnimationFrame { cont.resume(it) }
 }
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun onNextEvent(canvas: HTMLCanvasElement, type: String, callback: (Boolean) -> Unit): Unit =
+    js("canvas.addEventListener(type, function(event) { callback(event.defaultPrevented); }, { once: true })")
+
+/** Runs [trigger] and returns whether the next [type] event of [canvas] had its default prevented. */
+private suspend fun awaitEvent(canvas: HTMLCanvasElement, type: String, trigger: () -> Unit): Boolean =
+    suspendCoroutine { cont ->
+        onNextEvent(canvas, type) { cont.resume(it) }
+        trigger()
+    }
+
+@OptIn(ExperimentalWasmJsInterop::class)
+//language=js
+private fun loseContext(canvas: HTMLCanvasElement): Unit = js(
+    """(function() {
+    canvas.__skikoLoseContext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    canvas.__skikoLoseContext.loseContext();
+})()"""
+)
+
+/** Restores from a later task: browsers refuse a restore requested while the lost event is still dispatching. */
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun restoreContext(canvas: HTMLCanvasElement): Unit =
+    js("window.setTimeout(function() { canvas.__skikoLoseContext.restoreContext(); }, 0)")
 
 /**
  * Creates a canvas (with the WebGL spy installed) and guarantees cleanup: a leaked
