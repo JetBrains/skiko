@@ -28,6 +28,9 @@ abstract class BuildLocalSkiaTask : DefaultTask() {
     @get:Input
     abstract val buildType: Property<SkiaBuildType>
 
+    @get:Input
+    abstract val targetArch: Property<Arch>
+
     @get:InputDirectory
     abstract val skiaRepoDir: DirectoryProperty
 
@@ -65,12 +68,13 @@ abstract class BuildLocalSkiaTask : DefaultTask() {
 
         // Determine host architecture
         val hostArch = when (System.getProperty("os.arch")) {
+            "x86", "i386", "i486", "i586", "i686" -> Arch.X86
             "aarch64", "arm64" -> Arch.Arm64
             else -> Arch.X64
         }
 
         // Run Python scripts for each machine architecture
-        val machines = target.machines(hostArch)
+        val machines = target.machines(hostArch, targetArch.get())
         logger.lifecycle("Building for architectures: ${machines.joinToString { it.id }}")
 
         // Build and archive for each machine
@@ -81,7 +85,9 @@ abstract class BuildLocalSkiaTask : DefaultTask() {
                 "--skia-dir", ".",
                 "--target", target.id,
                 "--machine", machine.id,
-                "--build-type", type.id
+                "--build-type", type.id,
+                "--gpu-as-extension",
+                "--enable-graphite"
             )
 
             logger.lifecycle("Archiving ${machine.id}...")

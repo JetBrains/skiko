@@ -1,5 +1,6 @@
 #include <iostream>
 #include <jni.h>
+#include "jni_helpers.h"
 #include "ganesh/GrDirectContext.h"
 #include "ganesh/gl/GrGLAssembleInterface.h"
 #include "ganesh/gl/GrGLDirectContext.h"
@@ -120,7 +121,7 @@ public:
         JNIEnv* env = getEnv();
         if (!env) return VK_ERROR_DEVICE_LOST;
         jobject result = env->CallObjectMethod(fAllocatorObj, fAllocImageId,
-            (jlong)(uintptr_t)image, (jint)propFlags);
+            toJavaHandle(image), (jint)propFlags);
         return unpackAllocation(env, result, out);
     }
 
@@ -129,7 +130,7 @@ public:
         JNIEnv* env = getEnv();
         if (!env) return VK_ERROR_DEVICE_LOST;
         jobject result = env->CallObjectMethod(fAllocatorObj, fAllocBufferId,
-            (jlong)(uintptr_t)buffer, (jint)usage, (jint)propFlags);
+            toJavaHandle(buffer), (jint)usage, (jint)propFlags);
         return unpackAllocation(env, result, out);
     }
 
@@ -146,7 +147,7 @@ public:
         JNIEnv* env = getEnv();
         if (!env) return VK_ERROR_DEVICE_LOST;
         const AllocRecord* r = reinterpret_cast<const AllocRecord*>(mem);
-        jlong ptr = env->CallLongMethod(fAllocatorObj, fMapMemId, (jlong)(uintptr_t)r->memory);
+        jlong ptr = env->CallLongMethod(fAllocatorObj, fMapMemId, toJavaHandle(r->memory));
         *data = reinterpret_cast<void*>(static_cast<uintptr_t>(ptr));
         return ptr ? VK_SUCCESS : VK_ERROR_MEMORY_MAP_FAILED;
     }
@@ -154,26 +155,26 @@ public:
         JNIEnv* env = getEnv();
         if (!env) return;
         const AllocRecord* r = reinterpret_cast<const AllocRecord*>(mem);
-        env->CallVoidMethod(fAllocatorObj, fUnmapMemId, (jlong)(uintptr_t)r->memory);
+        env->CallVoidMethod(fAllocatorObj, fUnmapMemId, toJavaHandle(r->memory));
     }
     VkResult flushMemory(const skgpu::VulkanBackendMemory& mem, VkDeviceSize off, VkDeviceSize sz) override {
         JNIEnv* env = getEnv();
         if (!env) return VK_SUCCESS;
         const AllocRecord* r = reinterpret_cast<const AllocRecord*>(mem);
         return (VkResult)env->CallIntMethod(fAllocatorObj, fFlushMemId,
-            (jlong)(uintptr_t)r->memory, (jlong)off, (jlong)sz);
+            toJavaHandle(r->memory), (jlong)off, (jlong)sz);
     }
     VkResult invalidateMemory(const skgpu::VulkanBackendMemory& mem, VkDeviceSize off, VkDeviceSize sz) override {
         JNIEnv* env = getEnv();
         if (!env) return VK_SUCCESS;
         const AllocRecord* r = reinterpret_cast<const AllocRecord*>(mem);
         return (VkResult)env->CallIntMethod(fAllocatorObj, fInvalidateMemId,
-            (jlong)(uintptr_t)r->memory, (jlong)off, (jlong)sz);
+            toJavaHandle(r->memory), (jlong)off, (jlong)sz);
     }
     void freeMemory(const skgpu::VulkanBackendMemory& mem) override {
         JNIEnv* env = getEnv();
         AllocRecord* r = reinterpret_cast<AllocRecord*>(mem);
-        if (env) env->CallVoidMethod(fAllocatorObj, fFreeMemId, (jlong)(uintptr_t)r->memory);
+        if (env) env->CallVoidMethod(fAllocatorObj, fFreeMemId, toJavaHandle(r->memory));
         delete r;
     }
     std::pair<uint64_t, uint64_t> totalAllocatedAndUsedMemory() const override {
@@ -245,7 +246,7 @@ private:
         env->DeleteLocalRef(resultObj);
         if (!devMem) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         auto* rec = new AllocRecord{
-            reinterpret_cast<VkDeviceMemory>(static_cast<uintptr_t>(devMem)),
+            fromJavaHandle<VkDeviceMemory>(devMem),
             static_cast<VkDeviceSize>(offset),
             static_cast<VkDeviceSize>(size),
             flagsForMemType(static_cast<uint32_t>(memType))
@@ -262,10 +263,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_jetbrains_skia_DirectContextKt__1nMa
    jlong allocatorPtr) {
 
     skgpu::VulkanBackendContext backendContext = {};
-    backendContext.fInstance       = reinterpret_cast<VkInstance>      (static_cast<uintptr_t>(instancePtr));
-    backendContext.fPhysicalDevice = reinterpret_cast<VkPhysicalDevice>(static_cast<uintptr_t>(physicalDevicePtr));
-    backendContext.fDevice         = reinterpret_cast<VkDevice>        (static_cast<uintptr_t>(devicePtr));
-    backendContext.fQueue          = reinterpret_cast<VkQueue>         (static_cast<uintptr_t>(queuePtr));
+    backendContext.fInstance       = fromJavaHandle<VkInstance>(instancePtr);
+    backendContext.fPhysicalDevice = fromJavaHandle<VkPhysicalDevice>(physicalDevicePtr);
+    backendContext.fDevice         = fromJavaHandle<VkDevice>(devicePtr);
+    backendContext.fQueue          = fromJavaHandle<VkQueue>(queuePtr);
     backendContext.fGraphicsQueueIndex = static_cast<uint32_t>(graphicsQueueIndex);
     backendContext.fGetProc = [instanceProcAddr, deviceProcAddr](const char* name, VkInstance instance, VkDevice device) -> PFN_vkVoidFunction {
         if (device != VK_NULL_HANDLE)
@@ -303,10 +304,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_jetbrains_skia_DirectContext_1jvmKt_
    jobject allocatorObj) {
 
     skgpu::VulkanBackendContext backendContext = {};
-    backendContext.fInstance       = reinterpret_cast<VkInstance>      (static_cast<uintptr_t>(instancePtr));
-    backendContext.fPhysicalDevice = reinterpret_cast<VkPhysicalDevice>(static_cast<uintptr_t>(physicalDevicePtr));
-    backendContext.fDevice         = reinterpret_cast<VkDevice>        (static_cast<uintptr_t>(devicePtr));
-    backendContext.fQueue          = reinterpret_cast<VkQueue>         (static_cast<uintptr_t>(queuePtr));
+    backendContext.fInstance       = fromJavaHandle<VkInstance>(instancePtr);
+    backendContext.fPhysicalDevice = fromJavaHandle<VkPhysicalDevice>(physicalDevicePtr);
+    backendContext.fDevice         = fromJavaHandle<VkDevice>(devicePtr);
+    backendContext.fQueue          = fromJavaHandle<VkQueue>(queuePtr);
     backendContext.fGraphicsQueueIndex = static_cast<uint32_t>(graphicsQueueIndex);
     backendContext.fGetProc = [instanceProcAddr, deviceProcAddr](const char* name, VkInstance instance, VkDevice device) -> PFN_vkVoidFunction {
         if (device != VK_NULL_HANDLE)

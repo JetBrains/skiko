@@ -21,6 +21,7 @@ enum class OS(val id: String) {
 }
 
 enum class Arch(val id: String) {
+    X86("x86"),
     X64("x64"),
     Arm64("arm64"),
     Unknown("unknown"),

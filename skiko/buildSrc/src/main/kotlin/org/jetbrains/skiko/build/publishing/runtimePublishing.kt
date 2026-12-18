@@ -416,6 +416,7 @@ private fun Project.configureAwtRuntimeJarPublication(
                 MachineArchitecture.ARCHITECTURE_ATTRIBUTE,
                 objects.named(
                     when (arch) {
+                        Arch.X86 -> MachineArchitecture.X86
                         Arch.X64 -> MachineArchitecture.X86_64
                         Arch.Arm64 -> MachineArchitecture.ARM64
                         else -> error("Unsupported desktop runtime architecture: $arch")

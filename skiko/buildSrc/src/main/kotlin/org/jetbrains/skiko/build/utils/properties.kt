@@ -47,6 +47,7 @@ fun compilerForTarget(os: OS, arch: Arch): String =
     when (os) {
         // TODO: Use clang++ for all Linux targets
         OS.Linux -> when (arch) {
+            Arch.X86 -> "g++"
             Arch.X64 -> "g++"
             Arch.Arm64 -> if (hostArch == Arch.Arm64) "g++" else "aarch64-linux-gnu-g++"
             Arch.Wasm -> "Unexpected combination: $os & $arch"
@@ -69,6 +70,7 @@ val OS.dynamicLibExt: String
     }
 
 enum class Arch(val id: String) {
+    X86("x86"),
     X64("x64"),
     Arm64("arm64"),
     Wasm("wasm");
@@ -115,6 +117,7 @@ val hostOs by lazy {
 val hostArch by lazy {
     val osArch = System.getProperty("os.arch")
     when (osArch) {
+        "x86", "i386", "i486", "i586", "i686" -> Arch.X86
         "x86_64", "amd64" -> Arch.X64
         "aarch64" -> Arch.Arm64
         else -> throw Error("Unknown arch $osArch")
