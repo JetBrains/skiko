@@ -25,8 +25,8 @@ internal class ImportGeneratorTransformer(
     private val moduleName: String
 ) : IrElementTransformerVoid() {
 
-    private val exportSymbols = mutableListOf<String>()
-    fun getExportSymbols(): List<String> = exportSymbols
+    private val exportSymbols = mutableMapOf<String, MutableSet<String>>()
+    fun getExportSymbols(): Map<String, Set<String>> = exportSymbols
 
     private val booleanExportSymbols = mutableSetOf<String>()
     fun getBooleanExportSymbols(): Set<String> = booleanExportSymbols
@@ -36,7 +36,7 @@ internal class ImportGeneratorTransformer(
         (argumentMapping[Name.identifier(value)] as IrConst).value as String
 
     @OptIn(UnsafeDuringIrConstructionAPI::class, DeprecatedForRemovalCompilerApi::class)
-    private fun IrFunction.addWasmImportAnnotation(name: String) {
+    private fun IrFunction.addWasmImportAnnotation(name: String, resolvedName: String) {
         val annotationClass = pluginContext.referenceClass(
             ClassId.fromString("kotlin/wasm/WasmImport")
         ) ?: return
@@ -63,7 +63,7 @@ internal class ImportGeneratorTransformer(
             startOffset,
             endOffset,
             pluginContext.irBuiltIns.stringType,
-            name
+            resolvedName
         )
 
         annotations += annotationCall
@@ -94,6 +94,30 @@ internal class ImportGeneratorTransformer(
         annotations += annotationCall
     }
 
+    private fun IrFunction.addJsQualifierAnnotation(value: String) {
+        val annotationClass = pluginContext.referenceClass(
+            ClassId.fromString("kotlin/js/JsQualifier")
+        ) ?: return
+
+        val ctor = annotationClass.owner.constructors.first()
+
+        val annotationCall = IrAnnotationImpl.fromSymbolOwner(
+            startOffset = startOffset,
+            endOffset = endOffset,
+            type = annotationClass.owner.defaultType,
+            constructorSymbol = ctor.symbol,
+        )
+
+        annotationCall.arguments[0] = IrConstImpl.string(
+            startOffset,
+            endOffset,
+            pluginContext.irBuiltIns.stringType,
+            value
+        )
+
+        annotations += annotationCall
+    }
+
     override fun visitFunction(declaration: IrFunction): IrStatement {
         return super.visitFunction(declaration).apply {
             if (this !is IrFunction) return@apply
@@ -102,12 +126,14 @@ internal class ImportGeneratorTransformer(
                 ?: return@apply
 
             val name = webImportAnnotation.getStringValue("name")
-            addJsNameAnnotation(name)
-            addWasmImportAnnotation(name)
+            val resolvedName = '_' + name
+            addJsNameAnnotation(resolvedName)
+            addJsQualifierAnnotation("__SKIKO__")
+            addWasmImportAnnotation(name, resolvedName)
 
-            exportSymbols.add(name)
+            exportSymbols.getOrPut(moduleName) { mutableSetOf() }.add(resolvedName)
             if (returnType.isBoolean()) {
-                booleanExportSymbols.add(name)
+                booleanExportSymbols.add(resolvedName)
             }
         }
     }
