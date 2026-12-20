@@ -56,6 +56,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 @Suppress("SameParameterValue")
 class SkiaLayerTest {
@@ -446,6 +447,74 @@ class SkiaLayerTest {
             }
             screenshots.assert(screenshotRect)
 
+            assertRenderApiFor(window.layer)
+        } finally {
+            window.dispose()
+        }
+    }
+
+    @Test
+    fun `drag resize window while animation is running`() = uiTest {
+        assumeFalse(hostOs.isLinux)  // Robot mouse moving doesn't seem to work on Linux
+        // Windows can be set up to resize windows only when the mouse is released
+        assumeTrue(!hostOs.isWindows || Toolkit.getDefaultToolkit().isDynamicLayoutActive)
+        System.setProperty("skiko.rendering.macos.metalSynchronousLiveResize", "true")
+        System.setProperty("skiko.rendering.windows.direct3DSynchronousLiveResize", "true")
+
+        val window = UiTestWindow()
+        window.layer.renderDelegate = SolidColorRenderer(
+            layer = window.layer,
+            color = Color.BLACK,
+            continuousRedraw = true  // Continuously redraw to simulate a running animation
+        )
+        try {
+            val initialWidth = 400
+            window.setBounds(200, 200, initialWidth, 300)
+            window.isVisible = true
+            delay(500.milliseconds)
+
+            // On macOS 27, every resize of an AWT window leaks an NSTrackingArea, and each of them adds an event when
+            // the mouse crosses the window's edge. This makes AppKit's event queue fill up when the drag starts.
+            if (hostOs.isMacOS) {
+                repeat(2000) {
+                    window.setSize(if (it % 2 == 0) initialWidth + 5 else initialWidth, 300)
+                    delay(1.milliseconds)
+                }
+                delay(200.milliseconds)
+            }
+
+            val robot = Robot().apply { autoDelay = 16 }
+            val startWidth = window.width
+            val startX = window.x + startWidth - 1
+            val y = window.y + window.height / 2
+            val dragDistance = 200
+            val resizeDuration = withContext(Dispatchers.Default) {
+                robot.mouseMove(startX, y)
+                // Don't use robot.waitForIdle(), because it can time out (after 10 seconds) while an animation is running
+                delay(100.milliseconds)
+                robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
+                try {
+                    // Include the mouse moves, because they can also block while AppKit isn't handling events
+                    measureTime {
+                        // Start by shrinking the window, to cross its initial edge when the resize is already in progress
+                        for (offset in -50..dragDistance step 10) {
+                            robot.mouseMove(startX + offset, y)
+                        }
+                        // The window can end up wider, because on macOS 27 the first move doesn't resize the window
+                        withTimeoutOrNull(10.seconds) {
+                            while (window.width < startWidth + dragDistance) {
+                                delay(10.milliseconds)
+                            }
+                        }
+                    }
+                } finally {
+                    robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+                }
+            }
+            assertTrue(
+                actual = resizeDuration < 3.seconds,
+                message = "The window took $resizeDuration to follow the mouse"
+            )
             assertRenderApiFor(window.layer)
         } finally {
             window.dispose()

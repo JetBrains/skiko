@@ -17,6 +17,10 @@
 // Defined later in this file; forward-declared so AWTMetalLayer (below) can use it.
 static void javaDrawFrameWhileLiveResizing(jobject renderer, jint width, jint height, jboolean isResizeFrame);
 
+@interface AWTMetalLayer ()
+- (void)drawFrameWhileLiveResizing:(CGSize)pixelSize isResizeFrame:(jboolean)isResizeFrame;
+@end
+
 @implementation AWTMetalLayer
 
 - (id)init
@@ -58,7 +62,15 @@ static void javaDrawFrameWhileLiveResizing(jobject renderer, jint width, jint he
     jboolean isResizeFrame = !CGSizeEqualToSize(self.drawableSize, pixelSize);
     self.drawableSize = pixelSize;
 
+    [self drawFrameWhileLiveResizing:pixelSize isResizeFrame:isResizeFrame];
+}
+
+- (void)drawFrameWhileLiveResizing:(CGSize)pixelSize isResizeFrame:(jboolean)isResizeFrame
+{
+    BOOL wasDrawing = self.drawingLiveResizeFrame;
+    self.drawingLiveResizeFrame = YES;
     javaDrawFrameWhileLiveResizing(self.javaRef, (jint)pixelSize.width, (jint)pixelSize.height, isResizeFrame);
+    self.drawingLiveResizeFrame = wasDrawing;
 }
 
 @end
@@ -187,6 +199,52 @@ static void javaDrawFrameWhileLiveResizing(jobject renderer, jint width, jint he
     if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
 }
 
+/// Starts drawing the frames requested by scheduleFrameOnAppKitThread. Called when a live resize starts.
+///
+/// The frames are drawn when the run loop is about to sleep, which is when AppKit has no more events to handle.
+/// They can't be dispatched to the main queue instead: before taking each event from its queue, AppKit can run the run
+/// loop once without waiting, which would draw a frame there and block until vsync. With a running animation, AppKit
+/// would then handle just one event per frame, and the window would stop following the mouse whenever many events are
+/// queued.
+static void startDrawingLiveResizeFrames(MetalDevice *device) {
+    __weak MetalDevice *weakDevice = device;
+    CFRunLoopObserverRef observer = CFRunLoopObserverCreateWithHandler(
+        NULL,
+        kCFRunLoopBeforeWaiting,
+        /*repeats*/ true,
+        /// The order must be lower than that of CoreAnimation's own observer (2000000), which commits the implicit
+        /// transaction, so that the frame is presented with it.
+        /*order*/ 0,
+        ^(CFRunLoopObserverRef observer, CFRunLoopActivity activity) {
+            MetalDevice *strongDevice = weakDevice;
+            if (!strongDevice) return;
+            AWTMetalLayer *layer = strongDevice.layer;
+            /// Drawing a frame runs a nested run loop, which can call this observer too
+            if (!layer.liveResizing || layer.drawingLiveResizeFrame) return;
+            /// Clear before drawing, to let an onRender -> needRender inside drawFrameWhileLiveResizing request the
+            /// next frame, sustaining the animation while the pointer is held still.
+            if (!atomic_exchange(&strongDevice->frameOnAppKitThreadScheduled, false)) return;
+
+            CGSize size = layer.drawableSize;
+            if (size.width < 1 || size.height < 1) return;
+            [layer drawFrameWhileLiveResizing:size isResizeFrame:false];
+
+            /// The nested run loop may have consumed the wake-up of a frame requested while drawing
+            if (atomic_load(&strongDevice->frameOnAppKitThreadScheduled)) {
+                CFRunLoopWakeUp(CFRunLoopGetMain());
+            }
+        });
+    CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes);
+    device.liveResizeFrameObserver = CFBridgingRelease(observer);
+}
+
+static void stopDrawingLiveResizeFrames(MetalDevice *device) {
+    if (device.liveResizeFrameObserver) {
+        CFRunLoopObserverInvalidate((__bridge CFRunLoopObserverRef) device.liveResizeFrameObserver);
+        device.liveResizeFrameObserver = nil;
+    }
+}
+
 extern "C"
 {
 
@@ -273,6 +331,7 @@ JNIEXPORT jlong JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_createMe
                     }
                     strongDevice.layer.liveResizing = YES;
                     strongDevice.layer.presentsWithTransaction = YES;
+                    startDrawingLiveResizeFrames(strongDevice);
                     javaOnLiveResizeStarted(strongDevice.layer.javaRef);
                 }];
             device.liveResizeEndObserver =
@@ -282,6 +341,7 @@ JNIEXPORT jlong JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_createMe
                                                               usingBlock:^(NSNotification * _Nonnull note) {
                     MetalDevice *strongDevice = weakDevice;
                     if (!strongDevice) return;
+                    stopDrawingLiveResizeFrames(strongDevice);
                     /// Clear presentsWithTransaction before liveResizing, so background frames — which
                     /// resume presenting async once liveResizing goes NO — never observe the property
                     /// as YES. This is the mirror of the start order above.
@@ -299,38 +359,16 @@ JNIEXPORT jlong JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_createMe
 }
 
 /// Schedules a frame on the AppKit main thread. Called from Kotlin (MetalRenderer.needRender) during a live resize,
-// when the background frame loop is gated off. The main queue serializes this with setBounds-driven frames, so there
+// when the background frame loop is gated off. The main thread serializes this with setBounds-driven frames, so there
 // is only ever one presenter and one drawable in flight — no async present, no drawable-pool contention. The current
 // pixel size is read on the main thread right before the callback, so the frame is rendered at the layer's live size.
+// The frame itself is drawn by the observer added in startDrawingLiveResizeFrames.
 JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_scheduleFrameOnAppKitThread(
     JNIEnv *env, jobject renderer, jlong devicePtr)
 {
     MetalDevice *device = (__bridge MetalDevice *) (void *) devicePtr;
-    /// javaRef is a global ref (created in createMetalDevice), safe to use from the deferred block.
-    jobject javaRef = device.layer.javaRef;
-    /// Coalesce: only dispatch if no resize frame is already pending. atomic_exchange returns the prior
-    /// value, so a `true` return means one is in flight and we skip. Scheduling may come from the EDT or
-    /// the main thread, hence the atomic.
-    if (atomic_exchange(&device->frameOnAppKitThreadScheduled, true)) {
-        return;
-    }
-    dispatch_async(dispatch_get_main_queue(), ^{
-        /// Clear FIRST, unconditionally — before any guard below can bail. This keeps the flag honest
-        /// even when the frame is dropped (e.g. the resize already ended), so a later resize can schedule
-        /// again; and it lets an onRender -> needRender inside drawFrameWhileLiveResizing re-arm the next frame,
-        /// sustaining the animation while the pointer is held still.
-        atomic_store(&device->frameOnAppKitThreadScheduled, false);
-        if (!device.layer.liveResizing) {
-            return;
-        }
-        CGSize size = device.layer.drawableSize;
-        int pixelWidth = (int) size.width;
-        int pixelHeight = (int) size.height;
-        if (pixelWidth <= 0 || pixelHeight <= 0) {
-            return;
-        }
-        javaDrawFrameWhileLiveResizing(javaRef, (jint)pixelWidth, (jint)pixelHeight, /*isResizeFrame*/ false);
-    });
+    atomic_store(&device->frameOnAppKitThreadScheduled, true);
+    CFRunLoopWakeUp(CFRunLoopGetMain());
 }
 
 /// Runs `runnable` on the AWT event dispatch thread and blocks the caller until it completes, via
@@ -431,7 +469,6 @@ JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_disposeDe
 {
     @autoreleasepool {
         MetalDevice *device = (__bridge_transfer MetalDevice *) (void *) devicePtr;
-        env->DeleteGlobalRef(device.layer.javaRef);
         [[NSNotificationCenter defaultCenter] removeObserver:device.occlusionObserver];
         /// These two are only installed when live resize is enabled (see createMetalDevice).
         if (device.liveResizeStartObserver) {
@@ -440,6 +477,15 @@ JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_disposeDe
         if (device.liveResizeEndObserver) {
             [[NSNotificationCenter defaultCenter] removeObserver:device.liveResizeEndObserver];
         }
+        stopDrawingLiveResizeFrames(device);
+        /// javaRef is used on the AppKit main thread, possibly right now, so delete it there too. Until then, calls into
+        /// the renderer are harmless, because it's already marked as disposed.
+        AWTMetalLayer *layer = device.layer;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            jobject javaRef = layer.javaRef;
+            layer.javaRef = NULL;
+            resolveJNIEnvForCurrentThread()->DeleteGlobalRef(javaRef);
+        });
         device.layer.displaySyncEnabled = false;  // Prevents window background flashing when the window is disposed
         [device.layer removeFromSuperlayer];
     }
