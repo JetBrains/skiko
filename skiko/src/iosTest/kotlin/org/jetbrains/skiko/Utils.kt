@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 
 fun resourcePath(): String {
     val kexeDir = NSBundle.mainBundle.bundlePath
-    // Binary currently compiled into `build/bin/iosX64/debugTest`.
+    // Binary currently compiled into `build/bin/iosSimulatorArm64/debugTest`.
     return "$kexeDir/../../../../src/iosTest/resources"
 }
 

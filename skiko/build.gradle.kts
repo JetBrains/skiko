@@ -45,12 +45,10 @@ import org.jetbrains.skiko.build.context.supportAnyNative
 import org.jetbrains.skiko.build.context.supportAwt
 import org.jetbrains.skiko.build.context.supportNativeIosArm64
 import org.jetbrains.skiko.build.context.supportNativeIosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeIosX64
 import org.jetbrains.skiko.build.context.supportNativeLinux
 import org.jetbrains.skiko.build.context.supportNativeMac
 import org.jetbrains.skiko.build.context.supportNativeTvosArm64
 import org.jetbrains.skiko.build.context.supportNativeTvosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeTvosX64
 import org.jetbrains.skiko.build.context.supportWeb
 import org.jetbrains.skiko.build.context.wasmJsTest
 import org.jetbrains.skiko.build.context.webMainSourceSet
@@ -343,7 +341,6 @@ kotlin {
     }
 
     if (supportNativeMac) {
-        skikoProjectContext.configureNativeTarget(OS.MacOS, Arch.X64, macosX64())
         skikoProjectContext.configureNativeTarget(OS.MacOS, Arch.Arm64, macosArm64())
     }
     if (supportNativeLinux) {
@@ -356,17 +353,11 @@ kotlin {
     if (supportNativeIosSimulatorArm64) {
         skikoProjectContext.configureNativeTarget(OS.IOS, Arch.Arm64, iosSimulatorArm64())
     }
-    if (supportNativeIosX64) {
-        skikoProjectContext.configureNativeTarget(OS.IOS, Arch.X64, iosX64())
-    }
     if (supportNativeTvosArm64) {
         skikoProjectContext.configureNativeTarget(OS.TVOS, Arch.Arm64, tvosArm64())
     }
     if (supportNativeTvosSimulatorArm64) {
         skikoProjectContext.configureNativeTarget(OS.TVOS, Arch.Arm64, tvosSimulatorArm64())
-    }
-    if (supportNativeTvosX64) {
-        skikoProjectContext.configureNativeTarget(OS.TVOS, Arch.X64, tvosX64())
     }
 
     sourceSets.commonMain.dependencies {

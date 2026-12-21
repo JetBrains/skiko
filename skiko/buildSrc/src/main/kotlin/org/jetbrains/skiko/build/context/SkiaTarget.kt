@@ -29,8 +29,7 @@ enum class SkiaTarget(
         }
 
     fun machines(hostArch: Arch): List<Arch> = when (this) {
-        IOS -> listOf(if (hostArch == Arch.Arm64) Arch.Arm64 else Arch.X64)
-        IOS_SIM -> listOf(if (hostArch == Arch.Arm64) Arch.Arm64 else Arch.X64)
+        IOS, IOS_SIM -> listOf(Arch.Arm64)
         MACOS -> if (hostArch == Arch.Arm64) listOf(Arch.Arm64, Arch.X64) else listOf(Arch.X64)
         WINDOWS -> listOf(hostArch)
         LINUX -> listOf(hostArch)
