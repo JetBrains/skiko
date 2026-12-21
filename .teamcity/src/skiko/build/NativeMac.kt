@@ -7,14 +7,13 @@ import skiko.CheckReleaseVersion
 import skiko.Vcs
 
 object NativeMac : BuildType({
-    name = "Native macOS (arm64 + x64)"
+    name = "Native macOS (arm64)"
 
     params {
         param("env.JAVA_HOME", "%env.JDK_21_0%")
         param(
             name = "skiko.gradle.publishing.tasks",
-            value = "publishMacosArm64PublicationToComposeRepoRepository " +
-                    "publishMacosX64PublicationToComposeRepoRepository"
+            value = "publishMacosArm64PublicationToComposeRepoRepository"
         )
     }
 

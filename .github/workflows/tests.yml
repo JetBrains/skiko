@@ -84,20 +84,6 @@ jobs:
           echo "IOS_SIM_UUID=$IOS_SIM_UUID" >> $GITHUB_ENV
 
       - uses: nick-fields/retry@v4
-        name: 'Run iOS (x64) tests'
-        with:
-          max_attempts: 3
-          timeout_minutes: 30
-          shell: bash
-          command: |
-            ./gradlew -p skiko --no-daemon --stacktrace \
-              -Pskiko.native.enabled=true \
-              -Dskiko.test.onci=true \
-              -Dskiko.test.performance.enabled=false \
-              -Pskiko.iosSimulatorUUID="${{ env.IOS_SIM_UUID }}" \
-              iosX64TestWithMetal
-
-      - uses: nick-fields/retry@v4
         name: 'Run iOS (arm64) tests'
         with:
           max_attempts: 3
@@ -139,12 +125,6 @@ jobs:
       - shell: bash
         name: 'Run tvOS Tests'
         run: |
-          ./gradlew -p skiko --no-daemon --stacktrace \
-            -Pskiko.native.enabled=true \
-            -Dskiko.test.onci=true \
-            -Dskiko.test.performance.enabled=false \
-            tvosX64Test
-          
           # tvosSimulatorArm64Test will build the binary but the tests will be skipped due to X64 host machine
           ./gradlew -p skiko --no-daemon --stacktrace \
             -Pskiko.native.enabled=true \
