@@ -50,7 +50,7 @@ fun String.withSuffix(isUikitSim: Boolean = false) =
     this + if (isUikitSim) "Sim" else ""
 
 fun KotlinTarget.isUikitSimulator() =
-    name.contains("Simulator", ignoreCase = true) || name == "tvosX64" // x64 tvOS is implicitly a simulator
+    name.contains("Simulator", ignoreCase = true)
 
 fun Project.findXcodeSdkRoot(): String {
     val defaultPath = "/Applications/Xcode.app/Contents/Developer/Platforms"
@@ -147,11 +147,6 @@ fun SkikoProjectContext.compileNativeBridgesTask(
                         "-isysroot", if (isUikitSim) iphoneSimSdk else iphoneOsSdk,
                         if (isUikitSim) "-mios-simulator-version-min=12.0" else "-mios-version-min=12.0"
                     )
-                    Arch.X64 -> arrayOf(
-                        "-target", "x86_64-apple-ios-simulator",
-                        "-mios-version-min=12.0",
-                        "-isysroot", iphoneSimSdk
-                    )
                     else -> throw GradleException("Unsupported arch: $arch")
                 }
                 flags.set(listOf(
@@ -170,11 +165,6 @@ fun SkikoProjectContext.compileNativeBridgesTask(
                         "-target", if (isUikitSim) "arm64-apple-tvos-simulator" else "arm64-apple-tvos",
                         if (isUikitSim) "-mappletvsimulator-version-min=12.0" else "-mappletvos-version-min=12.0" ,
                         "-isysroot", if (isUikitSim) tvSimSdk else tvOsSdk,
-                    )
-                    Arch.X64 -> arrayOf(
-                        "-target", "x86_64-apple-tvos-simulator",
-                        "-mappletvsimulator-version-min=12.0",
-                        "-isysroot", tvSimSdk
                     )
                     else -> throw GradleException("Unsupported arch: $arch")
                 }
@@ -535,7 +525,7 @@ private fun verifyIncludedStaticArchives(
 }
 
 fun KotlinMultiplatformExtension.configureIOSTestsWithMetal(project: Project) {
-    val metalTestTargets = listOf("iosX64", "iosSimulatorArm64")
+    val metalTestTargets = listOf("iosSimulatorArm64")
     metalTestTargets.forEach { target: String ->
         if (targets.names.contains(target)) {
             val testBinary = targets.getByName<KotlinNativeTarget>(target).binaries.getTest("DEBUG")

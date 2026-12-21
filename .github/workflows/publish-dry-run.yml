@@ -261,10 +261,8 @@ jobs:
             -Psample.exitAfterMs=5000 \
             :runNative \
             :linkDebugExecutableMacosArm64 \
-            :linkDebugExecutableMacosX64 \
             :linkDebugExecutableIosArm64 \
-            :linkDebugExecutableIosSimulatorArm64 \
-            :linkDebugExecutableIosX64
+            :linkDebugExecutableIosSimulatorArm64
 
       - shell: bash
         name: 'Check Skia Multiplatform Apple Native Sample'
@@ -273,11 +271,9 @@ jobs:
             -Psample.exitAfterMs=5000 \
             :runNative \
             :linkDebugExecutableMacosArm64 \
-            :linkDebugExecutableMacosX64 \
             :linkDebugExecutableIosSimulatorArm64 \
             :linkDebugExecutableTvosArm64 \
-            :linkDebugExecutableTvosSimulatorArm64 \
-            :linkDebugExecutableTvosX64
+            :linkDebugExecutableTvosSimulatorArm64
 
       - shell: bash
         name: 'Run Skiko macOS Native Benchmarks'

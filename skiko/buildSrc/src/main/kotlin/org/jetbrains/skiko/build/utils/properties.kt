@@ -286,11 +286,9 @@ object SkikoGradleProperties {
     const val NATIVE_IOS = "skiko.native.ios"
     const val NATIVE_IOS_ARM64 = "skiko.native.ios.arm64.enabled"
     const val NATIVE_IOS_SIMULATOR_ARM64 = "skiko.native.ios.simulatorArm64.enabled"
-    const val NATIVE_IOS_X64 = "skiko.native.ios.x64.enabled"
     const val NATIVE_TVOS = "skiko.native.tvos"
     const val NATIVE_TVOS_ARM64 = "skiko.native.tvos.arm64.enabled"
     const val NATIVE_TVOS_SIMULATOR_ARM64 = "skiko.native.tvos.simulatorArm64.enabled"
-    const val NATIVE_TVOS_X64 = "skiko.native.tvos.x64.enabled"
     const val NATIVE_MAC = "skiko.native.mac.enabled"
     const val NATIVE_LINUX = "skiko.native.linux.enabled"
 }
