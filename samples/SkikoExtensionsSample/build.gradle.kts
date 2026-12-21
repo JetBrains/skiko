@@ -74,9 +74,6 @@ val skikoVersion = findProperty("skiko.version")?.toString() ?: "0.0.0-SNAPSHOT"
 
 kotlin {
     if (hostOs == "macos") {
-        macosX64() {
-            configureToLaunchFromXcode()
-        }
         macosArm64() {
             configureToLaunchFromXcode()
         }
@@ -85,10 +82,6 @@ kotlin {
             configureToLaunchFromXcode()
         }
         iosSimulatorArm64() {
-            configureToLaunchFromAppCode()
-            configureToLaunchFromXcode()
-        }
-        iosX64() {
             configureToLaunchFromAppCode()
             configureToLaunchFromXcode()
         }
@@ -168,9 +161,6 @@ kotlin {
             val macosMain by creating {
                 dependsOn(darwinMain)
             }
-            val macosX64Main by getting {
-                dependsOn(macosMain)
-            }
             val macosArm64Main by getting {
                 dependsOn(macosMain)
             }
@@ -181,9 +171,6 @@ kotlin {
                 dependsOn(iosMain)
             }
             val iosSimulatorArm64Main by getting {
-                dependsOn(iosMain)
-            }
-            val iosX64Main by getting {
                 dependsOn(iosMain)
             }
         }
@@ -295,7 +282,6 @@ project.tasks.register<JavaExec>("runAwt") {
 }
 
 enum class Target(val simulator: Boolean, val key: String) {
-    IOS_X64(true, "iosX64"),
     IOS_ARM64(false, "iosArm64"),
     IOS_SIMULATOR_ARM64(true, "iosSimulatorArm64"),
 }
@@ -309,7 +295,7 @@ if (hostOs == "macos") {
         when {
             it.startsWith("iphoneos") -> Target.IOS_ARM64
             else -> when (host) {
-                "macos-x64" -> Target.IOS_X64
+                "macos-x64" -> throw GradleException("iOS simulator is not supported on x64 hosts")
                 "macos-arm64" -> Target.IOS_SIMULATOR_ARM64
                 else -> throw GradleException("Host OS is not supported")
             }
