@@ -571,9 +571,7 @@ tasks.register<BuildLocalSkiaTask>("prepareLocalSkiaBuild") {
         this.skiaRepoDir.set(project.file("skia"))
     }
 
-    skikoTargetFlags.set(provider {
-        skiko.skiaTarget.getGradleFlags(skiko.targetArch)
-    })
+    skikoTargetFlags.set(skiaTarget.map { it.gradleProperties })
 }
 
 tasks.register("printSkiaVersion") {
