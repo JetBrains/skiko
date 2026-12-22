@@ -233,15 +233,11 @@ gradle.taskGraph.whenReady {
         .toBoolean()
 
     if (isWebTargetEnabled) {
-        listOf("wasmJsBrowserProductionRun", "jsBrowserProductionRun").forEach { taskName ->
+        mapOf("wasmJsBrowserProductionRun" to "wasm", "jsBrowserProductionRun" to "js").forEach { (taskName, platform) ->
             tasks.named<KotlinWebpack>(taskName) {
-                val url = if (appArgs.isEmpty()) {
-                    "http://localhost:8080"
-                } else {
-                    appArgs
-                        .mapIndexed { index, arg -> "arg$index=${encodeUrlComponent(arg)}" }
-                        .joinToString("&", prefix = "http://localhost:8080?")
-                }
+                // The platform parameter only labels the page URL; the benchmark app reads arguments from argN parameters.
+                val url = (listOf("platform=$platform") + appArgs.mapIndexed { index, arg -> "arg$index=${encodeUrlComponent(arg)}" })
+                    .joinToString("&", prefix = "http://localhost:8080?")
 
                 devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
             }
