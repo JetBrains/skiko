@@ -113,7 +113,9 @@ internal class MetalRenderer(
     private fun releaseGpuResources() = synchronized(drawLock) {
         context?.close()
         context = null
-        disposeDevice(device.ptr)
+        // A window that has just been hidden or disposed can remain on screen for a moment, and removing the layer
+        // right away would show the window's background
+        disposeDevice(device.ptr, delayLayerRemoval = getWindowAncestor(layer)?.isShowing != true)
         adapter.dispose()
         vSyncer?.dispose()
         _device = null
@@ -334,7 +336,7 @@ internal class MetalRenderer(
     }
 
     private external fun createMetalDevice(window: Long, transparency: Boolean, frameBuffering: Int, adapter: Long, platformInfo: Long, liveResizeEnabled: Boolean): Long
-    private external fun disposeDevice(device: Long)
+    private external fun disposeDevice(device: Long, delayLayerRemoval: Boolean)
     private external fun resizeLayers(device: Long, x: Int, y: Int, width: Int, height: Int)
     private external fun setLayerVisible(device: Long, isVisible: Boolean)
     private external fun setContentScale(device: Long, contentScale: Float)
