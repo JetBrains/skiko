@@ -31,6 +31,8 @@ internal class ImportGeneratorExtension(
                 check(moduleName != "skiko") { "The core import generator requires a prefix file" }
                 writer.appendLine("export { isSideModuleLoaded } from './pre-$moduleName.mjs';")
                 writer.appendLine("import { awaitSkiko } from './skiko.mjs';")
+                writer.appendLine("import { skikoGlueModules } from './skiko-extensions.mjs';")
+                writer.appendLine("skikoGlueModules.add('./$moduleName.mjs');")
             }
 
             importGenerator.getExportSymbols().flatMap { it.value }.forEach { exportSymbol ->
@@ -44,14 +46,6 @@ internal class ImportGeneratorExtension(
             writer.appendLine("})")
 
             writer.appendLine("""
-                const origInstantiateStreaming = WebAssembly.instantiateStreaming;
-                WebAssembly.instantiateStreaming = function (source, importObject, compileOptions) {
-                  if (importObject['./$moduleName.mjs']) {
-                        return awaitSkiko.then(() => origInstantiateStreaming.call(WebAssembly, source, importObject, compileOptions));
-                  }
-                  return origInstantiateStreaming.call(WebAssembly, source, importObject, compileOptions);
-                };
-                
                 let api = Object.create(null);
                 globalThis.__SKIKO__ = globalThis.__SKIKO__ || Object.create(null);
 

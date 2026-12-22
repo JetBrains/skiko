@@ -1,6 +1,6 @@
 // This file is merged with skiko.mjs by emcc
 
-import { loadedSkikoExtensions, registeredSkikoExtensions } from "./skiko-extensions.mjs";
+import { loadedSkikoExtensions, registeredSkikoExtensions, skikoGlueModules } from "./skiko-extensions.mjs";
 
 let skikoGl = null;
 
@@ -59,6 +59,24 @@ export const awaitSkiko = loadSkikoWASM().then(async (module) => {
 
     return Promise.all([...registeredSkikoExtensions.keys()].map((extensionPath) => loadSkikoExtension(extensionPath, module))).then(() => module)
 });
+
+const importsSkikoGlue = (importObject) => {
+    if (!importObject) return false;
+    for (const key of skikoGlueModules) {
+        if (importObject[key]) return true;
+    }
+    return false;
+};
+
+if (typeof WebAssembly.instantiateStreaming === "function") {
+    const origInstantiateStreaming = WebAssembly.instantiateStreaming;
+    WebAssembly.instantiateStreaming = function (source, importObject, compileOptions) {
+        if (importsSkikoGlue(importObject)) {
+            return awaitSkiko.then(() => origInstantiateStreaming.call(WebAssembly, source, importObject, compileOptions));
+        }
+        return origInstantiateStreaming.call(WebAssembly, source, importObject, compileOptions);
+    };
+}
 
 globalThis.__SKIKO__ = Object.create(null);
 

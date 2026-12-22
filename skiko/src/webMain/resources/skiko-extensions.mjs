@@ -1,5 +1,6 @@
 export const registeredSkikoExtensions = new Map();
 export const loadedSkikoExtensions = new Set();
+export const skikoGlueModules = new Set(["./skiko.mjs"]);
 
 export const isSideModuleLoaded = (extensionPath) => loadedSkikoExtensions.has(extensionPath);
 
