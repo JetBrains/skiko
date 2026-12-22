@@ -427,11 +427,13 @@ JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_setDispla
 }
 
 JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_disposeDevice(
-    JNIEnv *env, jobject renderer, jlong devicePtr)
+    JNIEnv *env, jobject renderer, jlong devicePtr, jboolean delayLayerRemoval)
 {
     @autoreleasepool {
         MetalDevice *device = (__bridge_transfer MetalDevice *) (void *) devicePtr;
-        env->DeleteGlobalRef(device.layer.javaRef);
+        AWTMetalLayer *layer = device.layer;
+        env->DeleteGlobalRef(layer.javaRef);
+        layer.javaRef = NULL;  // The layer can outlive this function (see below)
         [[NSNotificationCenter defaultCenter] removeObserver:device.occlusionObserver];
         /// These two are only installed when live resize is enabled (see createMetalDevice).
         if (device.liveResizeStartObserver) {
@@ -440,8 +442,25 @@ JNIEXPORT void JNICALL Java_org_jetbrains_skiko_renderer_MetalRenderer_disposeDe
         if (device.liveResizeEndObserver) {
             [[NSNotificationCenter defaultCenter] removeObserver:device.liveResizeEndObserver];
         }
-        device.layer.displaySyncEnabled = false;  // Prevents window background flashing when the window is disposed
-        [device.layer removeFromSuperlayer];
+
+        if (delayLayerRemoval) {
+            /// Remove the layer only after a short while, on the AppKit thread, whose run loop commits the change.
+            /// Changing it right away could free the layer's content while the window is still on screen after being
+            /// hidden or disposed, showing the window's background for a frame. The block keeps the layer alive until
+            /// then.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                [layer removeFromSuperlayer];
+            });
+        } else {
+            /// Committed explicitly, because the AWT event dispatch thread has no run loop to commit an implicit
+            /// transaction. An uncommitted one would keep the layer and its drawables alive until something else
+            /// commits a transaction on this thread.
+            [CATransaction begin];
+            [CATransaction setValue:(id)kCFBooleanTrue forKey:kCATransactionDisableActions];
+            [layer removeFromSuperlayer];
+            [CATransaction commit];
+            [CATransaction flush];
+        }
     }
 }
 
