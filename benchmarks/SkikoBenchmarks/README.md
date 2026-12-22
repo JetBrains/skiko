@@ -28,14 +28,14 @@ text_blob_draw_gpu      positioned glyph blob drawing on a GPU surface
 ## Run Against a Maven Artifact
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web version=<skiko-version>
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm version=<skiko-version>
 ```
 
 This follows the Compose benchmark flow: Gradle starts a local result server, starts the wasm
 browser benchmark app, waits for the browser to POST the completed report, and archives the result to:
 
 ```text
-benchmarks/SkikoBenchmarks/build/benchmarks/archive/web/<skiko-version>_run1/skiko-wasm.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasm/<skiko-version>_run1/skiko-wasm.json
 ```
 
 The Kotlin/JS browser target uses the same flow and can be run separately:
@@ -52,7 +52,7 @@ project intentionally has no default Skiko artifact version.
 You can also run the Gradle convenience task:
 
 ```bash
-./gradlew -p benchmarks/SkikoBenchmarks runBrowserAndSaveStats -Pskiko.version=<skiko-version>
+./gradlew -p benchmarks/SkikoBenchmarks runWasmBrowserAndSaveStats -Pskiko.version=<skiko-version>
 ```
 
 For the Kotlin/JS target, use `runJsBrowserAndSaveStats` instead.
@@ -76,7 +76,7 @@ GPU benchmarks run through Metal.
 Additional arguments:
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web version=<skiko-version> runs=3 benchmarks=rect_grid_draw,path_parse_and_draw
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm version=<skiko-version> runs=3 benchmarks=rect_grid_draw,path_parse_and_draw
 ```
 
 Each run prints a compact table to stdout and archives one JSON file per benchmark.
@@ -87,7 +87,7 @@ Skiko benchmarks support the same `modes=` argument shape as Compose, with modes
 that make sense for synchronous Skia operations:
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web \
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm \
     version=<skiko-version> \
     modes=SIMPLE,STARTUP
 ```
@@ -135,7 +135,7 @@ in `SIMPLE`.
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
     v1=<old-skiko-version> \
     v2=<new-skiko-version> \
-    platform=web \
+    platform=wasm \
     runs=3 \
     modes=SIMPLE \
     metric=average
@@ -147,7 +147,7 @@ composite build path:
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
     v1=<published-skiko-version> \
-    platform=web \
+    platform=wasm \
     runs=3 \
     modes=SIMPLE,STARTUP
 ```
@@ -162,7 +162,7 @@ To reuse existing archives:
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
     v1=<old-skiko-version> \
     v2=<new-skiko-version> \
-    platform=web \
+    platform=wasm \
     runs=3 \
     metric=median \
     skipExisting=true
@@ -174,13 +174,13 @@ To search for a degradation across versions:
 ./benchmarks/SkikoBenchmarks/find_degradation.main.kts \
     benchmarks=rect_grid_draw \
     versions=versions.txt \
-    platform=web
+    platform=wasm
 ```
 
 ## Run Against the Current Checkout
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web \
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm \
     version=<version-label> \
     composite=true
 ```

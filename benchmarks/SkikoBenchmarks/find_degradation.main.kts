@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * Usage:
- *   ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=web|js|jvm|macos]
+ *   ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|js|jvm|macos]
  */
 
 val projectDir = findBenchmarkProjectDir()
@@ -19,10 +19,10 @@ fun main(args: Array<String>) {
 
     val benchmarkName = argMap["benchmarks"] ?: args.getOrNull(0)
     val versionsFileName = argMap["versions"] ?: args.getOrNull(1)
-    val platform = argMap["platform"] ?: "web"
+    val platform = argMap["platform"] ?: "wasm"
 
     if (benchmarkName == null || versionsFileName == null) {
-        println("Usage: ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=web|js|jvm|macos]")
+        println("Usage: ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|js|jvm|macos]")
         return
     }
 

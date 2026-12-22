@@ -263,7 +263,7 @@ val Task.requiresSkikoVersion: Boolean
         "wasmJsBrowserProductionRun",
         "wasmJsBrowserDevelopmentRun",
         "runJsBrowserAndSaveStats",
-        "runBrowserAndSaveStats",
+        "runWasmBrowserAndSaveStats",
     )
 
 val String.referencesSkikoBenchmarkTask: Boolean
@@ -277,7 +277,7 @@ val String.referencesSkikoBenchmarkTask: Boolean
             "wasmJsBrowserProductionRun",
             "wasmJsBrowserDevelopmentRun",
             "runJsBrowserAndSaveStats",
-            "runBrowserAndSaveStats",
+            "runWasmBrowserAndSaveStats",
         )
     }
 
@@ -452,5 +452,5 @@ fun registerBrowserAndSaveStatsTask(taskName: String, platform: String) {
     }
 }
 
-registerBrowserAndSaveStatsTask("runBrowserAndSaveStats", "web")
+registerBrowserAndSaveStatsTask("runWasmBrowserAndSaveStats", "wasm")
 registerBrowserAndSaveStatsTask("runJsBrowserAndSaveStats", "js")

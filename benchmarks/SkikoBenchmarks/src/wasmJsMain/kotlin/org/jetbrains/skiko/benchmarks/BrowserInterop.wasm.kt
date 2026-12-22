@@ -2,7 +2,7 @@ package org.jetbrains.skiko.benchmarks
 
 import kotlin.js.ExperimentalWasmJsInterop
 
-internal actual val webBenchmarkPlatform: String = "web"
+internal actual val webBenchmarkPlatform: String = "wasm"
 
 internal actual fun postBenchmarkResult(url: String, name: String, report: String, token: String) {
     installBenchmarkFetchWithRetry()

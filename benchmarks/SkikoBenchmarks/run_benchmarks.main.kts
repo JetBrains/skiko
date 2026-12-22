@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.UUID
 
 enum class Platform(val platformName: String) {
-    WEB("web"),
+    WASM("wasm"),
     JS("js"),
     JVM("jvm"),
     MACOS("macos");
@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
     if (usesCompositeBuild(version, argMap)) {
         println("Composite build: true")
     }
-    println("Run server: ${platform == Platform.WEB || platform == Platform.JS}")
+    println("Run server: ${platform == Platform.WASM || platform == Platform.JS}")
     benchmarkName?.let { println("Filtering by benchmark: $it") }
 
     if (runs <= 0) {
@@ -96,7 +96,7 @@ fun executeBenchmarks(
         "saveStatsToJSON=true"
     )
 
-    if (platform == Platform.WEB || platform == Platform.JS) {
+    if (platform == Platform.WASM || platform == Platform.JS) {
         runArgs.add("runServer=true")
         runArgs.add("serverToken=${UUID.randomUUID()}")
     }
@@ -111,7 +111,7 @@ fun executeBenchmarks(
     }
 
     when (platform) {
-        Platform.WEB, Platform.JS -> {
+        Platform.WASM, Platform.JS -> {
             println("Starting benchmark server in background...")
             val benchmarkServer = LocalBenchmarkServer(
                 saveStatsToJSON = runArgs.valueFor("saveStatsToJSON")?.toBoolean() ?: true,
@@ -162,7 +162,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
     }
 
     when (platform) {
-        Platform.WEB, Platform.JS -> {
+        Platform.WASM, Platform.JS -> {
             args += "-Pskiko.wasm.enabled=true"
             args += "-Pskiko.native.enabled=false"
         }
@@ -178,7 +178,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
 
     if (useCompositeBuild) {
         when (platform) {
-            Platform.WEB, Platform.JS, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
+            Platform.WASM, Platform.JS, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
             Platform.MACOS -> {
                 args += "-Pskiko.awt.enabled=true"
                 args += "-Pskiko.native.mac.enabled=true"
