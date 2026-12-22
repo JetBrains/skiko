@@ -38,6 +38,14 @@ browser benchmark app, waits for the browser to POST the completed report, and a
 benchmarks/SkikoBenchmarks/build/benchmarks/archive/web/<skiko-version>_run1/skiko-wasm.json
 ```
 
+The Kotlin/JS browser target uses the same flow and can be run separately:
+
+```bash
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts js version=<skiko-version>
+```
+
+Its results are archived under `benchmarks/SkikoBenchmarks/build/benchmarks/archive/js/`.
+
 Use any resolvable Skiko Maven version. The version is required; the benchmark
 project intentionally has no default Skiko artifact version.
 
@@ -46,6 +54,8 @@ You can also run the Gradle convenience task:
 ```bash
 ./gradlew -p benchmarks/SkikoBenchmarks runBrowserAndSaveStats -Pskiko.version=<skiko-version>
 ```
+
+For the Kotlin/JS target, use `runJsBrowserAndSaveStats` instead.
 
 JVM can be run with:
 

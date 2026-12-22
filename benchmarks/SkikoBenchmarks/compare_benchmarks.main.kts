@@ -4,7 +4,7 @@
 
 /**
  * Usage:
- *   ./compare_benchmarks.main.kts v1=<version1> [v2=<version2>] [runs=3] [benchmarks=<name1,name2>] [platform=web|jvm] [modes=SIMPLE|STARTUP] [metric=average|median] [skipExisting=true]
+ *   ./compare_benchmarks.main.kts v1=<version1> [v2=<version2>] [runs=3] [benchmarks=<name1,name2>] [platform=web|js|jvm|macos] [modes=SIMPLE|STARTUP] [metric=average|median] [skipExisting=true]
  */
 
 val projectDir = findBenchmarkProjectDir()
@@ -75,7 +75,7 @@ fun main(args: Array<String>) {
     val v2 = argMap["v2"] ?: positionalArgs.getOrNull(1)
 
     if (v1 == null) {
-        println("Usage: ./compare_benchmarks.main.kts v1=<version1> [v2=<version2>] [runs=3] [benchmarks=<name1,name2>] [platform=web|jvm] [modes=SIMPLE|STARTUP] [metric=average|median] [skipExisting=true]")
+        println("Usage: ./compare_benchmarks.main.kts v1=<version1> [v2=<version2>] [runs=3] [benchmarks=<name1,name2>] [platform=web|js|jvm|macos] [modes=SIMPLE|STARTUP] [metric=average|median] [skipExisting=true]")
         return
     }
 
@@ -209,7 +209,7 @@ fun collectResults(
 
 fun findArtifactSize(platform: String): String? {
     val artifactFile = when (platform) {
-        "web" -> projectDir.resolve("build/resources/skiko.wasm")
+        "web", "js" -> projectDir.resolve("build/resources/skiko.wasm")
         "jvm" -> {
             val libsDir = projectDir.resolve("build/libs")
             libsDir.listFiles { f -> f.name.startsWith("skiko") && f.extension == "jar" }

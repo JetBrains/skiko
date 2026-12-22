@@ -232,17 +232,19 @@ gradle.taskGraph.whenReady {
         .toBoolean()
 
     if (isWebTargetEnabled) {
-        tasks.named<KotlinWebpack>("wasmJsBrowserProductionRun") {
-            val args = appArgs
-                .mapIndexed { index, arg -> "arg$index=${arg.replace(" ", "%20")}" }
-                .joinToString("&")
-            val url = if (args.isBlank()) {
-                "http://localhost:8080"
-            } else {
-                "http://localhost:8080?$args"
-            }
+        listOf("wasmJsBrowserProductionRun", "jsBrowserProductionRun").forEach { taskName ->
+            tasks.named<KotlinWebpack>(taskName) {
+                val args = appArgs
+                    .mapIndexed { index, arg -> "arg$index=${arg.replace(" ", "%20")}" }
+                    .joinToString("&")
+                val url = if (args.isBlank()) {
+                    "http://localhost:8080"
+                } else {
+                    "http://localhost:8080?$args"
+                }
 
-            devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
+                devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
+            }
         }
     }
 }
@@ -251,8 +253,11 @@ val Task.requiresSkikoVersion: Boolean
     get() = name in setOf(
         "jvmBenchmark",
         "macosBenchmark",
+        "jsBrowserProductionRun",
+        "jsBrowserDevelopmentRun",
         "wasmJsBrowserProductionRun",
         "wasmJsBrowserDevelopmentRun",
+        "runJsBrowserAndSaveStats",
         "runBrowserAndSaveStats",
     )
 
@@ -262,8 +267,11 @@ val String.referencesSkikoBenchmarkTask: Boolean
         return taskName in setOf(
             "jvmBenchmark",
             "macosBenchmark",
+            "jsBrowserProductionRun",
+            "jsBrowserDevelopmentRun",
             "wasmJsBrowserProductionRun",
             "wasmJsBrowserDevelopmentRun",
+            "runJsBrowserAndSaveStats",
             "runBrowserAndSaveStats",
         )
     }
@@ -410,29 +418,34 @@ tasks.register<JavaExec>("runBenchmarkServer") {
     }
 }
 
-tasks.register("runBrowserAndSaveStats") {
-    group = "benchmark"
-    description = "Runs wasm browser benchmarks through run_benchmarks.main.kts."
+fun registerBrowserAndSaveStatsTask(taskName: String, platform: String) {
+    tasks.register(taskName) {
+        group = "benchmark"
+        description = "Runs $platform browser benchmarks through run_benchmarks.main.kts."
 
-    doLast {
-        val script = projectDir.resolve("run_benchmarks.main.kts")
-        val scriptArgs = mutableListOf(
-            script.absolutePath,
-            "web",
-            "version=${skikoVersion.get()}"
-        )
-        if (isCompositeBuild) {
-            scriptArgs += "skiko.composite.build=1"
-            scriptArgs += "skiko.wasm.enabled=true"
-            scriptArgs += "skiko.awt.enabled=true"
-        }
-        scriptArgs += runArguments?.split(" ")?.filter { it.isNotBlank() }.orEmpty()
+        doLast {
+            val script = projectDir.resolve("run_benchmarks.main.kts")
+            val scriptArgs = mutableListOf(
+                script.absolutePath,
+                platform,
+                "version=${skikoVersion.get()}"
+            )
+            if (isCompositeBuild) {
+                scriptArgs += "skiko.composite.build=1"
+                scriptArgs += "skiko.wasm.enabled=true"
+                scriptArgs += "skiko.awt.enabled=true"
+            }
+            scriptArgs += runArguments?.split(" ")?.filter { it.isNotBlank() }.orEmpty()
 
-        val process = ProcessBuilder(scriptArgs).directory(projectDir).inheritIO().start()
+            val process = ProcessBuilder(scriptArgs).directory(projectDir).inheritIO().start()
 
-        val exitCode = process.waitFor()
-        if (exitCode != 0) {
-            throw GradleException("run_benchmarks.main.kts failed with exit code $exitCode")
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                throw GradleException("run_benchmarks.main.kts failed with exit code $exitCode")
+            }
         }
     }
 }
+
+registerBrowserAndSaveStatsTask("runBrowserAndSaveStats", "web")
+registerBrowserAndSaveStatsTask("runJsBrowserAndSaveStats", "js")

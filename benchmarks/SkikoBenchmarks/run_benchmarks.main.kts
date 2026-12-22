@@ -11,6 +11,7 @@ import java.util.UUID
 
 enum class Platform(val platformName: String) {
     WEB("web"),
+    JS("js"),
     JVM("jvm"),
     MACOS("macos");
 
@@ -66,7 +67,7 @@ fun main(args: Array<String>) {
     if (usesCompositeBuild(version, argMap)) {
         println("Composite build: true")
     }
-    println("Run server: ${platform == Platform.WEB}")
+    println("Run server: ${platform == Platform.WEB || platform == Platform.JS}")
     benchmarkName?.let { println("Filtering by benchmark: $it") }
 
     if (runs <= 0) {
@@ -95,7 +96,7 @@ fun executeBenchmarks(
         "saveStatsToJSON=true"
     )
 
-    if (platform == Platform.WEB) {
+    if (platform == Platform.WEB || platform == Platform.JS) {
         runArgs.add("runServer=true")
         runArgs.add("serverToken=${UUID.randomUUID()}")
     }
@@ -110,7 +111,7 @@ fun executeBenchmarks(
     }
 
     when (platform) {
-        Platform.WEB -> {
+        Platform.WEB, Platform.JS -> {
             println("Starting benchmark server in background...")
             val benchmarkServer = LocalBenchmarkServer(
                 saveStatsToJSON = runArgs.valueFor("saveStatsToJSON")?.toBoolean() ?: true,
@@ -122,7 +123,7 @@ fun executeBenchmarks(
                 val browserUrl = browserUrlFor(runArgs)
                 val browserIsOpenedByPlaywright = canOpenWithPlaywright()
                 executeGradleBenchmark(
-                    task = "wasmJsBrowserProductionRun",
+                    task = if (platform == Platform.JS) "jsBrowserProductionRun" else "wasmJsBrowserProductionRun",
                     runArgs = runArgs,
                     isServerStopped = benchmarkServer::isStopped,
                     extraGradleArgs = gradleArgs + "-Pskiko.benchmark.openBrowser=${!browserIsOpenedByPlaywright}",
@@ -161,7 +162,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
     }
 
     when (platform) {
-        Platform.WEB -> {
+        Platform.WEB, Platform.JS -> {
             args += "-Pskiko.wasm.enabled=true"
             args += "-Pskiko.native.enabled=false"
         }
@@ -177,7 +178,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
 
     if (useCompositeBuild) {
         when (platform) {
-            Platform.WEB, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
+            Platform.WEB, Platform.JS, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
             Platform.MACOS -> {
                 args += "-Pskiko.awt.enabled=true"
                 args += "-Pskiko.native.mac.enabled=true"
