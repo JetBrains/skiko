@@ -1,4 +1,4 @@
-@file:JsModule("./skiko-ganesh.mjs")
+@file:JsModule("./skiko.mjs")
 package org.jetbrains.skiko
 
 @InternalSkikoApi
