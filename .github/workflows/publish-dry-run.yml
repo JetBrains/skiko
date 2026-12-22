@@ -108,13 +108,22 @@ jobs:
           bash samples/scripts/check-web-sample.sh
 
       - shell: bash
-        name: 'Run Skiko Web Benchmarks'
+        name: 'Run Skiko Wasm Benchmarks'
         env:
           GRADLE_USER_HOME: ${{ runner.temp }}/skiko-benchmarks-gradle
           NODE_PATH: ${{ runner.temp }}/skiko-playwright/node_modules
           PLAYWRIGHT_BIN: ${{ runner.temp }}/skiko-playwright/node_modules/.bin/playwright
         run: |
-          ./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web version=0.0.0-SNAPSHOT
+          ./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm version=0.0.0-SNAPSHOT
+
+      - shell: bash
+        name: 'Run Skiko JS Benchmarks'
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/skiko-benchmarks-gradle
+          NODE_PATH: ${{ runner.temp }}/skiko-playwright/node_modules
+          PLAYWRIGHT_BIN: ${{ runner.temp }}/skiko-playwright/node_modules/.bin/playwright
+        run: |
+          ./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts js version=0.0.0-SNAPSHOT
 
       - uses: actions/upload-artifact@v7
         name: 'Upload Skiko Web Benchmark Reports'

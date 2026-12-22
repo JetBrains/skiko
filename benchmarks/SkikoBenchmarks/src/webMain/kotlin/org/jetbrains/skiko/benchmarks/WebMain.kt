@@ -14,7 +14,7 @@ fun main() {
         val config = BenchmarkConfig.fromArgs(args)
         status?.textContent = "Running benchmarks..."
         val report = SkikoBenchmarkSuite.run(
-            platform = "web",
+            platform = webBenchmarkPlatform,
             config = config,
         )
         report.prettyPrint()
@@ -28,7 +28,7 @@ fun main() {
                 postBenchmarkResult(
                     serverUrl,
                     result.name,
-                    result.toReportJson(platform = "web", versionInfo = config.versionInfo),
+                    result.toReportJson(platform = webBenchmarkPlatform, versionInfo = config.versionInfo),
                     serverToken
                 )
             }
@@ -60,3 +60,5 @@ internal expect fun postBenchmarkResult(url: String, name: String, report: Strin
 internal expect fun stopBenchmarkServer(url: String, token: String)
 
 internal expect fun decodeUrlComponent(value: String): String
+
+internal expect val webBenchmarkPlatform: String
