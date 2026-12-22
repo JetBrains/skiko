@@ -11,6 +11,7 @@ import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import java.net.URLEncoder
 import java.util.Base64
 
 plugins {
@@ -234,13 +235,12 @@ gradle.taskGraph.whenReady {
     if (isWebTargetEnabled) {
         listOf("wasmJsBrowserProductionRun", "jsBrowserProductionRun").forEach { taskName ->
             tasks.named<KotlinWebpack>(taskName) {
-                val args = appArgs
-                    .mapIndexed { index, arg -> "arg$index=${arg.replace(" ", "%20")}" }
-                    .joinToString("&")
-                val url = if (args.isBlank()) {
+                val url = if (appArgs.isEmpty()) {
                     "http://localhost:8080"
                 } else {
-                    "http://localhost:8080?$args"
+                    appArgs
+                        .mapIndexed { index, arg -> "arg$index=${encodeUrlComponent(arg)}" }
+                        .joinToString("&", prefix = "http://localhost:8080?")
                 }
 
                 devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
@@ -248,6 +248,11 @@ gradle.taskGraph.whenReady {
         }
     }
 }
+
+// URLEncoder produces form encoding, while the benchmark page decodes with decodeURIComponent,
+// which does not treat '+' as a space.
+fun encodeUrlComponent(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
 val Task.requiresSkikoVersion: Boolean
     get() = name in setOf(
