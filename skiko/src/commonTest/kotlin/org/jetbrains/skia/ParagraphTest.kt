@@ -148,6 +148,128 @@ class ParagraphTest {
     }
 
     @Test
+    fun getTextReturnsAllAddedText() = runTest {
+        ParagraphBuilder(style, fontCollection()).use {
+            it.addText("Hello, ").addText("Пользователь").addText("").addText(" 🦊")
+            it.build()
+        }.use { paragraph ->
+            assertEquals("Hello, Пользователь 🦊", paragraph.getText())
+        }
+    }
+
+    @Test
+    fun surrogatePairSplitBetweenAddTextCallsIsInvalid() = runTest {
+        // Each addText call converts its text to UTF-8 separately, so the halves don't combine
+        val fox = "🦊"
+        ParagraphBuilder(style, fontCollection()).use {
+            it.addText("a" + fox[0]).addText(fox[1] + "b")
+            it.build()
+        }.use { paragraph ->
+            assertEquals("a\uFFFD\uFFFDb", paragraph.getText())
+        }
+    }
+
+    @Test
+    fun getTextAfterUpdates() = runTest {
+        val text = "Привет 🦊"
+        layoutParagraph(text).use { paragraph ->
+            val originalHeight = paragraph.height
+            Paint().use { paint ->
+                paragraph
+                    .updateFontSize(48.0f)
+                    .updateForegroundPaint(paint)
+                    .updateBackgroundPaint(paint)
+                    .layout(Float.POSITIVE_INFINITY)
+            }
+            assertTrue(paragraph.height > originalHeight)
+            assertEquals(text, paragraph.getText())
+            assertEquals(text.length, paragraph.lineMetrics.single().endIndex)
+        }
+    }
+
+    @Test
+    fun textUtf8LengthMatchesText() = runTest {
+        val fox = "🦊"
+        ParagraphBuilder(style, fontCollection()).use {
+            // The halves of the split surrogate pair are encoded as U+FFFD, which takes 3 bytes
+            it.addText("aя").addText("").addText("你$fox").addText("b" + fox[0]).addText(fox[1] + "c")
+            it.build()
+        }.use { paragraph ->
+            assertEquals((1 + 2) + (3 + 4) + (1 + 3) + (3 + 1), paragraph.textUtf8Length)
+            assertEquals(paragraph.getText().encodeToByteArray().size, paragraph.textUtf8Length)
+        }
+    }
+
+    @Test
+    fun textUtf8LengthIncludesPlaceholders() = runTest {
+        ParagraphBuilder(style, fontCollection()).use {
+            it.addText("Привет ")
+            it.addPlaceholder(
+                PlaceholderStyle(30f, 20f, PlaceholderAlignment.BASELINE, BaselineMode.ALPHABETIC, 0f)
+            )
+            it.addText("🦊")
+            it.build()
+        }.use { paragraph ->
+            // The placeholder is U+FFFC, which takes 3 bytes
+            assertEquals(13 + 3 + 4, paragraph.textUtf8Length)
+        }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun deprecatedUpdatesIgnoreRange() = runTest {
+        val text = "Привет 🦊"
+        val expectedHeight = layoutParagraph(text).use {
+            it.updateFontSize(48f).layout(Float.POSITIVE_INFINITY).height
+        }
+        layoutParagraph(text).use { paragraph ->
+            assertTrue(paragraph.height < expectedHeight)
+            Paint().use { paint ->
+                paragraph
+                    .updateFontSize(1, 2, 48f)
+                    .updateForegroundPaint(1, 2, paint)
+                    .updateBackgroundPaint(1, 2, paint)
+                    .layout(Float.POSITIVE_INFINITY)
+            }
+            assertEquals(expectedHeight, paragraph.height)
+        }
+    }
+
+    @Test
+    fun lineMetricsOfEmptyText() = runTest {
+        layoutParagraph("").use { paragraph ->
+            assertEquals(0, paragraph.lineMetrics.size)
+        }
+    }
+
+    @Test
+    fun lineMetricsWithoutAddedText() = runTest {
+        ParagraphBuilder(style, fontCollection()).use {
+            it.build()
+        }.layout(Float.POSITIVE_INFINITY).use { paragraph ->
+            assertEquals(0, paragraph.lineMetrics.size)
+        }
+    }
+
+    @Test
+    fun lineMetricsAfterClose() = runTest {
+        val paragraph = layoutParagraph("Hello")
+        assertEquals(1, paragraph.lineMetrics.size)
+        paragraph.close()
+        assertEquals(0, paragraph.lineMetrics.size)
+    }
+
+    @Test
+    fun builderReuseDoesNotAffectBuiltParagraph() = runTest {
+        ParagraphBuilder(style, fontCollection()).use { builder ->
+            builder.addText("first").build().use { paragraph ->
+                builder.addText("second")
+                assertEquals("first", paragraph.getText())
+            }
+        }
+    }
+
+    @Test
     fun canCreate() = runTest {
         val text = "Hello,\n Пользователь1!"
         var paragraph = ParagraphBuilder(style, fontCollection()).use {
@@ -178,9 +300,9 @@ class ParagraphTest {
         ), paragraph.getRectsForRange(8, 21, RectHeightMode.TIGHT, RectWidthMode.TIGHT),0.01f)
 
         paragraph = paragraph
-            .updateFontSize(0, text.length, 48.0f)
-            .updateForegroundPaint(0, text.length, Paint().apply { color = Color.RED })
-            .updateBackgroundPaint(0, text.length, Paint().apply { color = Color.BLACK })
+            .updateFontSize(48.0f)
+            .updateForegroundPaint(Paint().apply { color = Color.RED })
+            .updateBackgroundPaint(Paint().apply { color = Color.BLACK })
             .updateAlignment(Alignment.RIGHT)
             .markDirty()
 
