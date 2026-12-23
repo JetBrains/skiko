@@ -1,7 +1,6 @@
 package org.jetbrains.skia.paragraph
 
 import org.jetbrains.skia.impl.Library.Companion.staticLoad
-import org.jetbrains.skia.ManagedString
 import org.jetbrains.skia.ExternalSymbolName
 import org.jetbrains.skia.ForceNativeThreadState
 import org.jetbrains.skia.impl.*
@@ -14,7 +13,9 @@ class ParagraphBuilder(style: ParagraphStyle?, fc: FontCollection?) :
         }
     }
 
-    private var _text: ManagedString? = null
+    // The strings passed to addText since the last build
+    private var textChunks = ArrayList<String>()
+
     fun pushStyle(style: TextStyle?): ParagraphBuilder {
         return try {
             Stats.onNativeCall()
@@ -44,7 +45,7 @@ class ParagraphBuilder(style: ParagraphStyle?, fc: FontCollection?) :
         } finally {
             reachabilityBarrier(this)
         }
-        if (_text == null) _text = ManagedString(text) else _text!!.append(text)
+        textChunks.add(text)
         return this
     }
 
@@ -71,9 +72,13 @@ class ParagraphBuilder(style: ParagraphStyle?, fc: FontCollection?) :
     fun build(): Paragraph {
         return try {
             Stats.onNativeCall()
-            val paragraph = Paragraph(_nBuild(_ptr), _text)
-            _text = null
-            paragraph
+            Paragraph(
+                ptr = _nBuild(ptr = _ptr),
+                textChunks = textChunks,
+                textUtf8Length = _nGetTextUtf8Length(_ptr)
+            ).also {
+                textChunks = ArrayList()  // The paragraph now owns the previous list
+            }
         } finally {
             reachabilityBarrier(this)
         }
@@ -143,6 +148,11 @@ private external fun _nAddPlaceholder(
     baselineMode: Int,
     baseline: Float
 )
+
+@ExternalSymbolName("org_jetbrains_skia_paragraph_ParagraphBuilder__1nGetTextUtf8Length")
+// No ForceNativeThreadState: returns the stored length of the text, so it is short and cannot block.
+// Native call path: ParagraphBuilderImpl::getText
+private external fun _nGetTextUtf8Length(ptr: NativePointer): Int
 
 @ExternalSymbolName("org_jetbrains_skia_paragraph_ParagraphBuilder__1nBuild")
 // Needs ForceNativeThreadState: builds the paragraph by copying the text, styled blocks and placeholders, so its time
