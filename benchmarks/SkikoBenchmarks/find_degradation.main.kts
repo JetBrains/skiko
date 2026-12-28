@@ -76,8 +76,7 @@ fun main(args: Array<String>) {
 fun checkDegradation(v1: String, v2: String, benchmarkName: String, platform: String): Boolean {
     val process = ProcessBuilder(
         projectDir.resolve("compare_benchmarks.main.kts").absolutePath,
-        "v1=$v1",
-        "v2=$v2",
+        "version=$v1,$v2",
         "runs=3",
         "benchmarks=$benchmarkName",
         "platform=$platform",
@@ -94,7 +93,7 @@ fun checkDegradation(v1: String, v2: String, benchmarkName: String, platform: St
 
     return output.lines()
         .drop(reportStartIndex)
-        .any { line -> line.contains(benchmarkName) && line.contains("SLOWER") }
+        .any { line -> line.contains(benchmarkName) && line.contains("--") }
 }
 
 main(args)

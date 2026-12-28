@@ -233,12 +233,12 @@ gradle.taskGraph.whenReady {
         .toBoolean()
 
     if (isWebTargetEnabled) {
+        // run_benchmarks.main.kts passes the page URL via skiko.benchmark.browserUrl; Gradle
+        // builds one itself only when a browser task is invoked directly with -PrunArguments.
+        val urlFromScript = providers.gradleProperty("skiko.benchmark.browserUrl").orNull
         mapOf("wasmJsBrowserProductionRun" to "wasm", "jsBrowserProductionRun" to "js").forEach { (taskName, platform) ->
             tasks.named<KotlinWebpack>(taskName) {
-                // The platform parameter only labels the page URL; the benchmark app reads arguments from argN parameters.
-                val url = (listOf("platform=$platform") + appArgs.mapIndexed { index, arg -> "arg$index=${encodeUrlComponent(arg)}" })
-                    .joinToString("&", prefix = "http://localhost:8080?")
-
+                val url = urlFromScript ?: fallbackBrowserUrl(platform, appArgs)
                 devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
             }
         }
@@ -249,6 +249,21 @@ gradle.taskGraph.whenReady {
 // which does not treat '+' as a space.
 fun encodeUrlComponent(value: String): String =
     URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+
+// Mirrors browserUrlFor in run_benchmarks.main.kts. The platform parameter only labels the
+// page URL; the benchmark app reads its arguments from the remaining query parameters.
+fun fallbackBrowserUrl(platform: String, appArgs: List<String>): String =
+    (listOf("platform=$platform") + appArgs.map { toQueryParam(it) })
+        .joinToString("&", prefix = "http://localhost:8080?")
+
+fun toQueryParam(arg: String): String {
+    val separator = arg.indexOf('=')
+    return if (separator == -1) {
+        encodeUrlComponent(arg)
+    } else {
+        "${arg.substring(0, separator)}=${encodeUrlComponent(arg.substring(separator + 1))}"
+    }
+}
 
 val Task.requiresSkikoVersion: Boolean
     get() = name in setOf(
