@@ -11,6 +11,7 @@ import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import java.net.URLEncoder
 import java.util.Base64
 
 plugins {
@@ -232,28 +233,33 @@ gradle.taskGraph.whenReady {
         .toBoolean()
 
     if (isWebTargetEnabled) {
-        tasks.named<KotlinWebpack>("wasmJsBrowserProductionRun") {
-            val args = appArgs
-                .mapIndexed { index, arg -> "arg$index=${arg.replace(" ", "%20")}" }
-                .joinToString("&")
-            val url = if (args.isBlank()) {
-                "http://localhost:8080"
-            } else {
-                "http://localhost:8080?$args"
-            }
+        mapOf("wasmJsBrowserProductionRun" to "wasm", "jsBrowserProductionRun" to "js").forEach { (taskName, platform) ->
+            tasks.named<KotlinWebpack>(taskName) {
+                // The platform parameter only labels the page URL; the benchmark app reads arguments from argN parameters.
+                val url = (listOf("platform=$platform") + appArgs.mapIndexed { index, arg -> "arg$index=${encodeUrlComponent(arg)}" })
+                    .joinToString("&", prefix = "http://localhost:8080?")
 
-            devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
+                devServerProperty = devServerProperty.get().copy(open = if (openBrowser) url else false)
+            }
         }
     }
 }
+
+// URLEncoder produces form encoding, while the benchmark page decodes with decodeURIComponent,
+// which does not treat '+' as a space.
+fun encodeUrlComponent(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
 val Task.requiresSkikoVersion: Boolean
     get() = name in setOf(
         "jvmBenchmark",
         "macosBenchmark",
+        "jsBrowserProductionRun",
+        "jsBrowserDevelopmentRun",
         "wasmJsBrowserProductionRun",
         "wasmJsBrowserDevelopmentRun",
-        "runBrowserAndSaveStats",
+        "runJsBrowserAndSaveStats",
+        "runWasmBrowserAndSaveStats",
     )
 
 val String.referencesSkikoBenchmarkTask: Boolean
@@ -262,9 +268,12 @@ val String.referencesSkikoBenchmarkTask: Boolean
         return taskName in setOf(
             "jvmBenchmark",
             "macosBenchmark",
+            "jsBrowserProductionRun",
+            "jsBrowserDevelopmentRun",
             "wasmJsBrowserProductionRun",
             "wasmJsBrowserDevelopmentRun",
-            "runBrowserAndSaveStats",
+            "runJsBrowserAndSaveStats",
+            "runWasmBrowserAndSaveStats",
         )
     }
 
@@ -410,29 +419,34 @@ tasks.register<JavaExec>("runBenchmarkServer") {
     }
 }
 
-tasks.register("runBrowserAndSaveStats") {
-    group = "benchmark"
-    description = "Runs wasm browser benchmarks through run_benchmarks.main.kts."
+fun registerBrowserAndSaveStatsTask(taskName: String, platform: String) {
+    tasks.register(taskName) {
+        group = "benchmark"
+        description = "Runs $platform browser benchmarks through run_benchmarks.main.kts."
 
-    doLast {
-        val script = projectDir.resolve("run_benchmarks.main.kts")
-        val scriptArgs = mutableListOf(
-            script.absolutePath,
-            "web",
-            "version=${skikoVersion.get()}"
-        )
-        if (isCompositeBuild) {
-            scriptArgs += "skiko.composite.build=1"
-            scriptArgs += "skiko.wasm.enabled=true"
-            scriptArgs += "skiko.awt.enabled=true"
-        }
-        scriptArgs += runArguments?.split(" ")?.filter { it.isNotBlank() }.orEmpty()
+        doLast {
+            val script = projectDir.resolve("run_benchmarks.main.kts")
+            val scriptArgs = mutableListOf(
+                script.absolutePath,
+                platform,
+                "version=${skikoVersion.get()}"
+            )
+            if (isCompositeBuild) {
+                scriptArgs += "skiko.composite.build=1"
+                scriptArgs += "skiko.wasm.enabled=true"
+                scriptArgs += "skiko.awt.enabled=true"
+            }
+            scriptArgs += runArguments?.split(" ")?.filter { it.isNotBlank() }.orEmpty()
 
-        val process = ProcessBuilder(scriptArgs).directory(projectDir).inheritIO().start()
+            val process = ProcessBuilder(scriptArgs).directory(projectDir).inheritIO().start()
 
-        val exitCode = process.waitFor()
-        if (exitCode != 0) {
-            throw GradleException("run_benchmarks.main.kts failed with exit code $exitCode")
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                throw GradleException("run_benchmarks.main.kts failed with exit code $exitCode")
+            }
         }
     }
 }
+
+registerBrowserAndSaveStatsTask("runWasmBrowserAndSaveStats", "wasm")
+registerBrowserAndSaveStatsTask("runJsBrowserAndSaveStats", "js")
