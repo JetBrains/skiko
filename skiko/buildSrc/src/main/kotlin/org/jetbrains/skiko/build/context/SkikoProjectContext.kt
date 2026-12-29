@@ -108,12 +108,13 @@ class SkikoProjectContext(
 fun SkikoProjectContext.declareSkiaTasks() {
     mapOf(
         "android" to listOf("arm64", "x64"),
-        "ios" to listOf("arm64", "x64"),
-        "iosSim" to listOf("arm64", "x64"),
+        "ios" to listOf("arm64"),
+        "iosSim" to listOf("arm64"),
         "linux" to listOf("arm64", "x64"),
+        // x64 is kept for the JVM (AWT) runtime on macOS
         "macos" to listOf("arm64", "x64"),
         "tvos" to listOf("arm64"),
-        "tvosSim" to listOf("arm64", "x64"),
+        "tvosSim" to listOf("arm64"),
         "wasm" to listOf("wasm"),
         "windows" to listOf("arm64", "x64"),
     ).forEach { (config, architectures) ->
@@ -214,11 +215,8 @@ val Project.supportNativeIosArm64: Boolean
 val Project.supportNativeIosSimulatorArm64: Boolean
     get() = supportAllNativeIos || findProperty(SkikoGradleProperties.NATIVE_IOS_SIMULATOR_ARM64) == "true" || isInIdea
 
-val Project.supportNativeIosX64: Boolean
-    get() = supportAllNativeIos || findProperty(SkikoGradleProperties.NATIVE_IOS_X64) == "true" || isInIdea
-
 val Project.supportAnyNativeIos: Boolean
-    get() = supportAllNativeIos || supportNativeIosArm64 || supportNativeIosSimulatorArm64 || supportNativeIosX64
+    get() = supportAllNativeIos || supportNativeIosArm64 || supportNativeIosSimulatorArm64
 
 val Project.supportAllNativeTvos: Boolean
     get() = supportAllNative || findProperty("${SkikoGradleProperties.NATIVE_TVOS}.enabled") == "true" || isInIdea
@@ -229,11 +227,8 @@ val Project.supportNativeTvosArm64: Boolean
 val Project.supportNativeTvosSimulatorArm64: Boolean
     get() = supportAllNativeTvos || findProperty(SkikoGradleProperties.NATIVE_TVOS_SIMULATOR_ARM64) == "true" || isInIdea
 
-val Project.supportNativeTvosX64: Boolean
-    get() = supportAllNativeTvos || findProperty(SkikoGradleProperties.NATIVE_TVOS_X64) == "true" || isInIdea
-
 val Project.supportAnyNativeTvos: Boolean
-    get() = supportAllNativeTvos || supportNativeTvosArm64 || supportNativeTvosSimulatorArm64 || supportNativeTvosX64
+    get() = supportAllNativeTvos || supportNativeTvosArm64 || supportNativeTvosSimulatorArm64
 
 val Project.supportNativeMac: Boolean
     get() = supportAllNative || findProperty(SkikoGradleProperties.NATIVE_MAC) == "true" || isInIdea

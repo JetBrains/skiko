@@ -9,7 +9,7 @@ import skiko.CheckReleaseVersion
 import skiko.Vcs
 
 object NativeIos : BuildType({
-    name = "iOS (arm64 + x64 + Simulator)"
+    name = "iOS (arm64 + Simulator)"
 
     params {
         param("env.JAVA_HOME", "%env.JDK_21_0%")
@@ -17,8 +17,7 @@ object NativeIos : BuildType({
         param(
             name = "skiko.gradle.publishing.tasks",
             value = "publishIosArm64PublicationToComposeRepoRepository " +
-                    "publishIosSimulatorArm64PublicationToComposeRepoRepository " +
-                    "publishIosX64PublicationToComposeRepoRepository"
+                    "publishIosSimulatorArm64PublicationToComposeRepoRepository"
         )
     }
 

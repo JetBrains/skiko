@@ -11,11 +11,9 @@ import org.jetbrains.skiko.build.context.skikoSourceSetHierarchyTemplate
 import org.jetbrains.skiko.build.context.supportAnyNativeIos
 import org.jetbrains.skiko.build.context.supportNativeIosArm64
 import org.jetbrains.skiko.build.context.supportNativeIosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeIosX64
 import org.jetbrains.skiko.build.context.supportNativeMac
 import org.jetbrains.skiko.build.context.supportNativeTvosArm64
 import org.jetbrains.skiko.build.context.supportNativeTvosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeTvosX64
 import org.jetbrains.skiko.build.cpp.findWindowsSdkPaths
 import org.jetbrains.skiko.build.publishing.declarePublications
 import org.jetbrains.skiko.build.utils.SkikoArtifacts
@@ -60,7 +58,6 @@ kotlin {
 
     if (supportNativeMac) {
         macosArm64()
-        macosX64()
     }
     if (supportNativeIosArm64) {
         iosArm64()
@@ -68,17 +65,11 @@ kotlin {
     if (supportNativeIosSimulatorArm64) {
         iosSimulatorArm64()
     }
-    if (supportNativeIosX64) {
-        iosX64()
-    }
     if (supportNativeTvosArm64) {
         tvosArm64()
     }
     if (supportNativeTvosSimulatorArm64) {
         tvosSimulatorArm64()
-    }
-    if (supportNativeTvosX64) {
-        tvosX64()
     }
 
     sourceSets.commonMain.dependencies {

@@ -16,12 +16,10 @@ import org.jetbrains.skiko.build.context.skiaVersion
 import org.jetbrains.skiko.build.context.supportAndroid
 import org.jetbrains.skiko.build.context.supportNativeIosArm64
 import org.jetbrains.skiko.build.context.supportNativeIosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeIosX64
 import org.jetbrains.skiko.build.context.supportNativeLinux
 import org.jetbrains.skiko.build.context.supportNativeMac
 import org.jetbrains.skiko.build.context.supportNativeTvosArm64
 import org.jetbrains.skiko.build.context.supportNativeTvosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeTvosX64
 import org.jetbrains.skiko.build.context.supportWeb
 import org.jetbrains.skiko.build.utils.Arch
 import org.jetbrains.skiko.build.utils.OS
@@ -188,79 +186,54 @@ fun Project.configureSignAndPublishDependencies() {
 
     if (supportNativeMac) {
         val publishMacosArm64 = "publishMacosArm64PublicationTo"
-        val publishMacosX64 = "publishMacosX64PublicationTo"
         val signMacosArm64 = "signMacosArm64Publication"
-        val signMacosX64 = "signMacosX64Publication"
 
         tasks.configureEach {
             when {
                 name.startsWith(publishMacosArm64) -> {
                     dependsOn(signMacosArm64)
-                    dependsOn(signMacosX64)
-                }
-                name.startsWith(publishMacosX64) -> {
-                    dependsOn(signMacosArm64)
-                    dependsOn(signMacosX64)
                 }
             }
         }
     }
 
     // iOS family
-    if (supportNativeIosArm64 || supportNativeIosSimulatorArm64 || supportNativeIosX64) {
+    if (supportNativeIosArm64 || supportNativeIosSimulatorArm64) {
         val publishIosArm64 = "publishIosArm64PublicationTo"
         val publishIosSimArm64 = "publishIosSimulatorArm64PublicationTo"
-        val publishIosX64 = "publishIosX64PublicationTo"
         val signIosArm64 = "signIosArm64Publication"
         val signIosSimArm64 = "signIosSimulatorArm64Publication"
-        val signIosX64 = "signIosX64Publication"
 
         tasks.configureEach {
             when {
                 name.startsWith(publishIosArm64) -> {
                     if (supportNativeIosArm64) dependsOn(signIosArm64)
                     if (supportNativeIosSimulatorArm64) dependsOn(signIosSimArm64)
-                    if (supportNativeIosX64) dependsOn(signIosX64)
                 }
                 name.startsWith(publishIosSimArm64) -> {
                     if (supportNativeIosArm64) dependsOn(signIosArm64)
                     if (supportNativeIosSimulatorArm64) dependsOn(signIosSimArm64)
-                    if (supportNativeIosX64) dependsOn(signIosX64)
-                }
-                name.startsWith(publishIosX64) -> {
-                    if (supportNativeIosArm64) dependsOn(signIosArm64)
-                    if (supportNativeIosSimulatorArm64) dependsOn(signIosSimArm64)
-                    if (supportNativeIosX64) dependsOn(signIosX64)
                 }
             }
         }
     }
 
     // tvOS family
-    if (supportNativeTvosArm64 || supportNativeTvosSimulatorArm64 || supportNativeTvosX64) {
+    if (supportNativeTvosArm64 || supportNativeTvosSimulatorArm64) {
         val publishTvosArm64 = "publishTvosArm64PublicationTo"
         val publishTvosSimArm64 = "publishTvosSimulatorArm64PublicationTo"
-        val publishTvosX64 = "publishTvosX64PublicationTo"
         val signTvosArm64 = "signTvosArm64Publication"
         val signTvosSimArm64 = "signTvosSimulatorArm64Publication"
-        val signTvosX64 = "signTvosX64Publication"
 
         tasks.configureEach {
             when {
                 name.startsWith(publishTvosArm64) -> {
                     if (supportNativeTvosArm64) dependsOn(signTvosArm64)
                     if (supportNativeTvosSimulatorArm64) dependsOn(signTvosSimArm64)
-                    if (supportNativeTvosX64) dependsOn(signTvosX64)
                 }
                 name.startsWith(publishTvosSimArm64) -> {
                     if (supportNativeTvosArm64) dependsOn(signTvosArm64)
                     if (supportNativeTvosSimulatorArm64) dependsOn(signTvosSimArm64)
-                    if (supportNativeTvosX64) dependsOn(signTvosX64)
-                }
-                name.startsWith(publishTvosX64) -> {
-                    if (supportNativeTvosArm64) dependsOn(signTvosArm64)
-                    if (supportNativeTvosSimulatorArm64) dependsOn(signTvosSimArm64)
-                    if (supportNativeTvosX64) dependsOn(signTvosX64)
                 }
             }
         }

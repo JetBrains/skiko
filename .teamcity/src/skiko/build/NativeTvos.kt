@@ -9,7 +9,7 @@ import skiko.CheckReleaseVersion
 import skiko.Vcs
 
 object NativeTvos : BuildType({
-    name = "tvOS (arm64 + x64 + Simulator)"
+    name = "tvOS (arm64 + Simulator)"
 
     params {
         param("env.JAVA_HOME", "%env.JDK_21_0%")
@@ -17,8 +17,7 @@ object NativeTvos : BuildType({
         param(
             name = "skiko.gradle.publishing.tasks",
             value = "publishTvosArm64PublicationToComposeRepoRepository " +
-                    "publishTvosSimulatorArm64PublicationToComposeRepoRepository " +
-                    "publishTvosX64PublicationToComposeRepoRepository"
+                    "publishTvosSimulatorArm64PublicationToComposeRepoRepository"
         )
     }
 

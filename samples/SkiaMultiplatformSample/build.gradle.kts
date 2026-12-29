@@ -84,17 +84,10 @@ val host = "${hostOs}-${hostArch}"
 
 kotlin {
     if (hostOs == "macos") {
-        macosX64() {
-            configureToLaunchFromXcode()
-        }
         macosArm64() {
             configureToLaunchFromXcode()
         }
         iosSimulatorArm64() {
-            configureToLaunchFromAppCode()
-            configureToLaunchFromXcode()
-        }
-        tvosX64() {
             configureToLaunchFromAppCode()
             configureToLaunchFromXcode()
         }
@@ -183,9 +176,6 @@ kotlin {
         }
 
         if (hostOs == "macos") {
-            val macosX64Main by getting {
-                dependsOn(macosMain)
-            }
             val macosArm64Main by getting {
                 dependsOn(macosMain)
             }
@@ -200,9 +190,6 @@ kotlin {
             }
             val tvosMain by creating {
                 dependsOn(uikitMain)
-            }
-            val tvosX64Main by getting {
-                dependsOn(tvosMain)
             }
             val tvosArm64Main by getting {
                 dependsOn(tvosMain)
@@ -322,10 +309,8 @@ project.tasks.register<JavaExec>("runAwt") {
 enum class Target(val simulator: Boolean, val key: String) {
     WATCHOS_X86(true, "watchos"), 
     WATCHOS_ARM64(false, "watchos"),
-    IOS_X64(true, "iosX64"),
     IOS_ARM64(false, "iosArm64"), 
     IOS_SIMULATOR_ARM64(true, "iosSimulatorArm64"),
-    TVOS_X64(true, "tvosX64"),
     TVOS_ARM64(true, "tvosArm64"),
     TVOS_SIMULATOR_ARM64(true, "tvosSimulatorArm64"),
 }
@@ -340,7 +325,7 @@ if (hostOs == "macos") {
         when {
             it.startsWith("iphoneos") -> Target.IOS_ARM64
             it.startsWith("appletvsimulator") -> when (host) {
-                "macos-x64" -> Target.TVOS_X64
+                "macos-x64" -> throw GradleException("tvOS simulator is not supported on x64 hosts")
                 "macos-arm64" -> Target.TVOS_SIMULATOR_ARM64
                 else -> throw GradleException("Host OS is not supported")
             }
@@ -348,7 +333,7 @@ if (hostOs == "macos") {
             it.startsWith("watchos") -> Target.WATCHOS_ARM64
             it.startsWith("watchsimulator") -> Target.WATCHOS_X86
             else -> when (host) {
-                "macos-x64" -> Target.IOS_X64
+                "macos-x64" -> throw GradleException("iOS simulator is not supported on x64 hosts")
                 "macos-arm64" -> Target.IOS_SIMULATOR_ARM64
                 else -> throw GradleException("Host OS is not supported")
             }

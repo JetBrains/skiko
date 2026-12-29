@@ -35,12 +35,10 @@ import org.jetbrains.skiko.build.context.supportAnyNativeTvos
 import org.jetbrains.skiko.build.context.supportAwt
 import org.jetbrains.skiko.build.context.supportNativeIosArm64
 import org.jetbrains.skiko.build.context.supportNativeIosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeIosX64
 import org.jetbrains.skiko.build.context.supportNativeLinux
 import org.jetbrains.skiko.build.context.supportNativeMac
 import org.jetbrains.skiko.build.context.supportNativeTvosArm64
 import org.jetbrains.skiko.build.context.supportNativeTvosSimulatorArm64
-import org.jetbrains.skiko.build.context.supportNativeTvosX64
 import org.jetbrains.skiko.build.context.supportWeb
 import org.jetbrains.skiko.build.context.wasmJsTest
 import org.jetbrains.skiko.build.context.webMainSourceSet
@@ -230,7 +228,6 @@ if (supportWeb) {
     }
 
     if (supportNativeMac) {
-        macosX64()
         macosArm64()
     }
 
@@ -247,20 +244,12 @@ if (supportWeb) {
         iosSimulatorArm64()
     }
 
-    if (supportNativeIosX64) {
-        iosX64()
-    }
-
     if (supportNativeTvosArm64) {
         tvosArm64()
     }
 
     if (supportNativeTvosSimulatorArm64) {
         tvosSimulatorArm64()
-    }
-
-    if (supportNativeTvosX64) {
-        tvosX64()
     }
 
     sourceSets.commonMain.dependencies {
