@@ -1,8 +1,8 @@
 # Skiko Benchmarks
 
 This project contains lightweight multiplatform benchmarks for comparing Skiko artifacts.
-The same benchmark definitions are used by JVM, macOS Native, JS, and wasmJs entry points; wasmJs is the
-primary target.
+The same benchmark definitions are used by JVM, macOS Native, Kotlin/JS, and Kotlin/Wasm entry points;
+Kotlin/Wasm is available in both browsers and V8's `d8` shell.
 
 Current benchmark coverage:
 
@@ -45,6 +45,34 @@ The Kotlin/JS browser target uses the same flow and can be run separately:
 ```
 
 Its results are archived under `benchmarks/SkikoBenchmarks/build/benchmarks/archive/js/`.
+
+## Run Kotlin/Wasm in V8 d8
+
+Use the Kotlin-managed d8 setup for shell runs; no browser, Playwright, webpack server, or Ktor
+result collector is started:
+
+```bash
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasmD8 \
+    version=current \
+    benchmarks=rect_grid_draw,path_parse_and_draw \
+    modes=startup,simple \
+    runs=2 \
+    startRun=3
+```
+
+The existing suite selects supported non-GPU cases. Unsupported GPU cases are skipped when mixed
+with runnable cases, and a selection with no d8-supported cases fails. d8 does not emulate WebGL
+or substitute raster results for GPU benchmarks. `startup` measures the first benchmark operation;
+shell startup and module loading happen before timing.
+
+Each selected case runs in a fresh d8 process. Reports use the canonical `wasmd8` platform label
+and are archived per run, for example:
+
+```text
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw_startup.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/artifact-size.txt
+```
 
 Use any resolvable Skiko Maven version. The version is required; the benchmark
 project intentionally has no default Skiko artifact version.
@@ -132,7 +160,8 @@ in `simple`.
 ## Compare Artifacts
 
 The compared targets are the product of the `version` and `platform` lists
-(platforms: `wasm`, `js`, `jvm`, `macos`), each taking one or two comma-separated values:
+(platforms: `wasm`, `wasmD8`, `js`, `jvm`, `macos`), each taking one or two comma-separated values.
+Platform names are case-insensitive; d8 archives use the lowercase `wasmd8` label.
 
 ```text
 version=A platform=wasm        A vs the current checkout, both on wasm
@@ -151,11 +180,22 @@ version=A,B platform=js,wasm   all four combinations: a version comparison per
     metric=average
 ```
 
+Compare browser Wasm with d8 using the same checkout and benchmark cases:
+
+```bash
+./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
+    version=current \
+    platform=wasm,wasmD8 \
+    runs=3 \
+    benchmarks=rect_grid_draw
+```
+
 The script runs missing benchmark data, reads archived JSON reports, and prints a stdout
 table with the selected timing metric, the difference between the targets, and status.
 `metric=average` is the default; `metric=median` and `metric=min` compare by `medianMillis`
 and `minMillis`.
-`skipExisting=true` reuses archived runs:
+`skipExisting=true` reuses archived runs; for d8, unsupported `_gpu` cases are excluded from
+completeness checks so a complete non-GPU run can be reused:
 
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
@@ -176,7 +216,8 @@ benchmarks each platform was faster.
 Artifact sizes are read from `artifact-size.txt`, which `run_benchmarks.main.kts` records
 in each archived run directory at run time. When an archive has no recorded size — jvm
 runs resolve the skiko jar through Gradle without a local copy, and older archives
-predate size recording — the legend falls back to the published artifact in mavenLocal.
+predate size recording — the legend falls back to the published artifact in mavenLocal. d8
+uses the same `skiko.wasm` size fallback as browser Wasm.
 Results are archived per target, so `skipExisting=true` reuses one target's existing runs
 even if the other target still needs to run.
 
@@ -186,7 +227,7 @@ To search for a degradation across versions:
 ./benchmarks/SkikoBenchmarks/find_degradation.main.kts \
     benchmarks=rect_grid_draw \
     versions=versions.txt \
-    platform=wasm
+    platform=wasmD8
 ```
 
 ## Run Against the Current Checkout

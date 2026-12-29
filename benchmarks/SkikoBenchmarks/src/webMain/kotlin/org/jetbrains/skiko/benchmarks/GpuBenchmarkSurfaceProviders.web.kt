@@ -16,7 +16,7 @@ import org.jetbrains.skiko.graphicapi.WebGLOffscreenContext
  */
 @OptIn(ExperimentalSkikoApi::class)
 internal actual fun makeGpuBenchmarkSurfaceProvider(): BenchmarkSurfaceProvider? =
-    WebGLBenchmarkSurfaceProvider()
+    if (isD8Runtime) null else WebGLBenchmarkSurfaceProvider()
 
 /**
  * Creates benchmark surfaces from a hidden WebGL canvas render target.

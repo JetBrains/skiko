@@ -12,6 +12,7 @@ import java.util.UUID
 
 enum class Platform(val platformName: String) {
     WASM("wasm"),
+    WASM_D8("wasmd8"),
     JS("js"),
     JVM("jvm"),
     MACOS("macos");
@@ -149,6 +150,14 @@ fun executeBenchmarks(
                 extraGradleArgs = gradleArgs
             )
         }
+        Platform.WASM_D8 -> {
+            executeGradleBenchmark(
+                task = "wasmJsD8BenchmarkRun",
+                runArgs = runArgs,
+                isServerStopped = null,
+                extraGradleArgs = gradleArgs
+            )
+        }
         Platform.MACOS -> {
             executeGradleBenchmark(
                 task = "macosBenchmark",
@@ -169,7 +178,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
     }
 
     when (platform) {
-        Platform.WASM, Platform.JS -> {
+        Platform.WASM, Platform.WASM_D8, Platform.JS -> {
             args += "-Pskiko.wasm.enabled=true"
             args += "-Pskiko.native.enabled=false"
         }
@@ -185,7 +194,7 @@ fun gradleArgsFor(version: String, extraArgs: Map<String, String>, platform: Pla
 
     if (useCompositeBuild) {
         when (platform) {
-            Platform.WASM, Platform.JS, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
+            Platform.WASM, Platform.WASM_D8, Platform.JS, Platform.JVM -> args += "-Pskiko.awt.enabled=true"
             Platform.MACOS -> {
                 args += "-Pskiko.awt.enabled=true"
                 args += "-Pskiko.native.mac.enabled=true"
@@ -543,6 +552,7 @@ fun recordArtifactSize(platform: String, version: String, runIndex: Int) {
 fun findArtifactSize(platform: String): String? {
     val artifactFile = when (platform) {
         "wasm", "js" -> projectDir.resolve("build/resources/skiko.wasm")
+        "wasmd8" -> projectDir.resolve("build/d8/production/skiko.wasm")
         "jvm" -> {
             val libsDir = projectDir.resolve("build/libs")
             libsDir.listFiles { f -> f.name.startsWith("skiko") && f.extension == "jar" }

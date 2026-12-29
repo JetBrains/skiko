@@ -2,6 +2,8 @@ package org.jetbrains.skiko.benchmarks
 
 internal actual val webBenchmarkPlatform: String = "js"
 
+internal actual val isD8Runtime: Boolean = false
+
 internal actual fun postBenchmarkResult(url: String, name: String, report: String, token: String) {
     installBenchmarkFetchWithRetry()
     postBenchmarkResultJs(url, name, report, token)

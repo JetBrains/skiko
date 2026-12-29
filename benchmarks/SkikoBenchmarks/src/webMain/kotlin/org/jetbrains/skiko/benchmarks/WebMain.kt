@@ -5,6 +5,8 @@ import kotlinx.browser.window
 import org.jetbrains.skiko.wasm.onWasmReady
 
 fun main() {
+    if (isD8Runtime) return
+
     val status = document.getElementById("status")
     val output = document.getElementById("output")
     status?.textContent = "Waiting for Skiko..."
@@ -66,3 +68,5 @@ internal expect fun stopBenchmarkServer(url: String, token: String)
 internal expect fun decodeUrlComponent(value: String): String
 
 internal expect val webBenchmarkPlatform: String
+
+internal expect val isD8Runtime: Boolean

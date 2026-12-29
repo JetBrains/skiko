@@ -27,7 +27,7 @@ val projectDir = findBenchmarkProjectDir()
 val CURRENT_CHECKOUT_VERSION_LABEL = "current"
 val DEFAULT_PLATFORM = "wasm"
 val NOTICEABLE_DIFF_PERCENT = 5.0
-val SUPPORTED_PLATFORMS = setOf("wasm", "js", "jvm", "macos")
+val SUPPORTED_PLATFORMS = setOf("wasm", "wasmd8", "js", "jvm", "macos")
 
 val USAGE = """
     Usage: ./compare_benchmarks.main.kts version=<version>[,<version>] [runs=3]
@@ -37,7 +37,7 @@ val USAGE = """
 
     Targets (the compared targets are the product of the two lists):
       version    one or two Skiko versions, comma-separated
-      platform   one or two platforms (wasm, js, jvm, macos), comma-separated
+      platform   one or two platforms (wasm, wasmD8, js, jvm, macos), comma-separated
 
       version=A platform=wasm       A vs the current checkout, both on wasm
       version=A,B platform=wasm     A vs B, both on wasm (regression comparison)
@@ -179,7 +179,7 @@ fun main(args: Array<String>) {
             BenchmarkTarget(
                 version = version,
                 platform = platform,
-                composite = injectedCurrent && version == CURRENT_CHECKOUT_VERSION_LABEL,
+                composite = version == CURRENT_CHECKOUT_VERSION_LABEL,
             )
         }
     }
@@ -263,7 +263,12 @@ fun hasRunResults(
         ?.map { it.nameWithoutExtension }
         ?.toSet()
         .orEmpty()
-    return existingBenchmarks.containsAll(requestedResultNames)
+    val requiredResults = if (target.platform == "wasmd8") {
+        requestedResultNames.filterNot { it.removeSuffix("_startup").endsWith("_gpu") }.toSet()
+    } else {
+        requestedResultNames
+    }
+    return requiredResults.isNotEmpty() && existingBenchmarks.containsAll(requiredResults)
 }
 
 fun collectTargetResults(
@@ -303,7 +308,7 @@ fun archivedArtifactSize(target: BenchmarkTarget, runs: Int): String? {
  * targets benchmark the current checkout rather than a published artifact, and their
  * "current" version label resolves to nothing here. For js and wasm the recorded size is
  * the extracted skiko.wasm, so the fallback reads that entry from the published runtime
- * jar to stay comparable with recorded sizes.
+ * jar to stay comparable with recorded sizes. d8 uses the same wasm binary size.
  */
 fun publishedArtifactSize(platform: String, version: String): String? {
     val repository = File(System.getProperty("user.home")).resolve(".m2/repository/org/jetbrains/skiko")
@@ -318,7 +323,7 @@ fun publishedArtifactSize(platform: String, version: String): String? {
             runtimeJarEntrySize(
                 repository.resolve("skiko-js/$version/skiko-js-$version-skiko-runtime.jar")
             )
-        "wasm" ->
+        "wasm", "wasmd8" ->
             runtimeJarEntrySize(
                 repository.resolve("skiko-wasm-js/$version/skiko-wasm-js-$version-skiko-runtime.jar")
             )

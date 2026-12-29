@@ -152,26 +152,14 @@ class BenchmarkCase(
 object SkikoBenchmarkSuite {
     fun benchmarkNames(): List<String> = cases.map { it.name }
 
+    fun supportedBenchmarkNames(config: BenchmarkConfig = BenchmarkConfig()): List<String> =
+        selectCases(config).map { it.name }
+
     fun run(
         platform: String,
         config: BenchmarkConfig = BenchmarkConfig(),
     ): BenchmarkReport {
-        val requestedCases = if (config.benchmarks.isNullOrEmpty()) {
-            cases
-        } else {
-            val normalized = config.benchmarks.map { it.lowercase() }.toSet()
-            cases.filter { it.name.lowercase() in normalized }
-        }
-
-        require(requestedCases.isNotEmpty()) {
-            "No Skiko benchmarks matched ${config.benchmarks.orEmpty().joinToString(",")}"
-        }
-
-        val selectedCases = requestedCases.filter { it.isSupported() }
-        require(selectedCases.isNotEmpty()) {
-            "Requested Skiko benchmarks are not supported on this platform: " +
-                    requestedCases.joinToString(", ") { it.name }
-        }
+        val selectedCases = selectCases(config)
 
         return BenchmarkReport(
             platform = platform,
@@ -186,6 +174,27 @@ object SkikoBenchmarkSuite {
                 }
             }
         )
+    }
+
+    private fun selectCases(config: BenchmarkConfig): List<BenchmarkCase> {
+        val requestedCases = if (config.benchmarks.isNullOrEmpty()) {
+            cases
+        } else {
+            val normalized = config.benchmarks.map { it.lowercase() }.toSet()
+            cases.filter { it.name.lowercase() in normalized }
+        }
+
+        require(requestedCases.isNotEmpty()) {
+            "No Skiko benchmarks matched ${config.benchmarks.orEmpty().joinToString(",")}" 
+        }
+
+        val selectedCases = requestedCases.filter { it.isSupported() }
+        require(selectedCases.isNotEmpty()) {
+            "Requested Skiko benchmarks are not supported on this platform: " +
+                    requestedCases.joinToString(", ") { it.name }
+        }
+
+        return selectedCases
     }
 
     private val cases = listOf(

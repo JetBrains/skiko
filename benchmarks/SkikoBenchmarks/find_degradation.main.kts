@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * Usage:
- *   ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|js|jvm|macos]
+ *   ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|wasmD8|js|jvm|macos]
  */
 
 val projectDir = findBenchmarkProjectDir()
@@ -22,7 +22,7 @@ fun main(args: Array<String>) {
     val platform = argMap["platform"] ?: "wasm"
 
     if (benchmarkName == null || versionsFileName == null) {
-        println("Usage: ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|js|jvm|macos]")
+        println("Usage: ./find_degradation.main.kts benchmarks=<benchmarkName> versions=<versionsFile> [platform=wasm|wasmD8|js|jvm|macos]")
         return
     }
 
@@ -84,16 +84,26 @@ fun checkDegradation(v1: String, v2: String, benchmarkName: String, platform: St
     ).directory(projectDir).redirectErrorStream(true).start()
 
     val output = process.inputStream.bufferedReader().readText()
-    process.waitFor()
+    val exitCode = process.waitFor()
 
     println(output)
+    if (exitCode != 0) {
+        throw RuntimeException("compare_benchmarks.main.kts failed with exit code $exitCode")
+    }
 
     val reportStartIndex = output.lines().indexOfFirst { it.contains("Comparison Report") }
-    if (reportStartIndex == -1) return false
+    if (reportStartIndex == -1) {
+        throw RuntimeException("compare_benchmarks.main.kts did not produce a comparison report")
+    }
 
-    return output.lines()
+    val benchmarkRows = output.lines()
         .drop(reportStartIndex)
-        .any { line -> line.contains(benchmarkName) && line.contains("--") }
+        .filter { it.substringBefore('|').trim() == benchmarkName }
+    if (benchmarkRows.isEmpty() || benchmarkRows.any { it.substringAfterLast('|').trim() == "Missing" }) {
+        throw RuntimeException("Comparison results for $benchmarkName are incomplete")
+    }
+
+    return benchmarkRows.any { line -> line.substringAfterLast('|').trim() == "--" }
 }
 
 main(args)

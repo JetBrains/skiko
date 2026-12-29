@@ -11,11 +11,262 @@ import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import org.jetbrains.kotlin.gradle.targets.wasm.d8.D8EnvSpec
+import org.jetbrains.kotlin.gradle.targets.wasm.d8.D8Plugin
+import groovy.json.JsonSlurper
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.util.Base64
 
 plugins {
     kotlin("multiplatform")
+}
+
+@DisableCachingByDefault(because = "Each invocation must perform fresh D8 benchmark measurements")
+abstract class WasmJsD8BenchmarkRun : DefaultTask() {
+    @get:Input
+    abstract val d8Executable: Property<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val launcherFile: RegularFileProperty
+
+    @get:Input
+    abstract val benchmarkArguments: ListProperty<String>
+
+    @get:Input
+    abstract val timeoutSeconds: Property<Long>
+
+    @get:OutputDirectory
+    abstract val reportDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val diagnosticDirectory: DirectoryProperty
+
+    private data class ReportFile(val name: String, val json: String)
+
+    init {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun runBenchmarks() {
+        val arguments = benchmarkArguments.get()
+        val version = arguments.valueFor("version")
+            ?.takeIf { it.isNotBlank() }
+            ?: throw GradleException("wasmJsD8BenchmarkRun requires version=<version> in runArguments.")
+        val run = arguments.valueFor("run")
+        val versionInfo = run?.let { "${version}_run$it" } ?: version
+        val modes = requestedModes(arguments)
+        val cases = discoverCases(versionInfo, arguments)
+        val reports = mutableListOf<ReportFile>()
+
+        cases.forEach { benchmarkName ->
+            val caseArguments = arguments
+                .filterNot { it.substringBefore('=').equals("benchmarks", ignoreCase = true) } +
+                "benchmarks=$benchmarkName"
+            val stdout = executeD8(versionInfo, benchmarkName, caseArguments)
+            reports += validateCaseReports(stdout, benchmarkName, modes, versionInfo)
+        }
+
+        publishReports(reports)
+    }
+
+    private fun discoverCases(versionInfo: String, arguments: List<String>): List<String> {
+        val stdout = executeD8(versionInfo, "discover", listOf("--discover") + arguments)
+        val lines = stdout.lineSequence().toList()
+        requireD8(lines.count { it == "BENCHMARK_COMPLETE" } == 1) {
+            "D8 discovery did not emit exactly one BENCHMARK_COMPLETE marker."
+        }
+        requireD8(lines.none { it.startsWith("BENCHMARK_REPORT:") }) {
+            "D8 discovery unexpectedly emitted benchmark reports."
+        }
+        val caseMarkers = lines.filter { it.startsWith("BENCHMARK_CASES:") }
+        requireD8(caseMarkers.size == 1) {
+            "D8 discovery must emit exactly one BENCHMARK_CASES marker."
+        }
+        val discovered = try {
+            JsonSlurper().parseText(caseMarkers.single().removePrefix("BENCHMARK_CASES:")) as? List<*>
+        } catch (error: Exception) {
+            throw GradleException("D8 discovery emitted invalid benchmark case JSON.", error)
+        } ?: throw GradleException("D8 discovery did not emit a JSON array of benchmark cases.")
+        val cases = discovered.map { value ->
+            value as? String ?: throw GradleException("D8 discovery emitted a non-string benchmark case.")
+        }
+        requireD8(cases.isNotEmpty()) { "No supported benchmark cases can run in d8." }
+        requireD8(cases.none { it.isBlank() } && cases.distinct().size == cases.size) {
+            "D8 discovery emitted blank or duplicate benchmark case names."
+        }
+        logger.lifecycle("D8 discovered ${cases.size} supported benchmark case(s).")
+        return cases
+    }
+
+    private fun requestedModes(arguments: List<String>): List<String> {
+        val configured = arguments.valueFor("modes")
+        val modes = configured
+            ?.split(",")
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?.ifEmpty { setOf("simple") }
+            ?: setOf("simple")
+        requireD8(modes.all { it == "startup" || it == "simple" }) {
+            "Unsupported d8 benchmark mode in modes=$configured. Supported: startup,simple."
+        }
+        return listOf("startup", "simple").filter { it in modes }
+    }
+
+    private fun executeD8(versionInfo: String, processName: String, arguments: List<String>): String {
+        val processLogs = diagnosticDirectory.get().asFile.resolve(versionInfo.sanitizePathSegment())
+        processLogs.mkdirs()
+        val safeName = processName.sanitizePathSegment()
+        val stdoutFile = processLogs.resolve("$safeName.stdout.log")
+        val stderrFile = processLogs.resolve("$safeName.stderr.log")
+        val command = listOf(
+            d8Executable.get(),
+            "--expose-gc",
+            "--module",
+            launcherFile.get().asFile.absolutePath,
+            "--",
+        ) + arguments
+        logger.lifecycle("Running d8 ${if (processName == "discover") "discovery" else "case $processName"}...")
+        val timeout = timeoutSeconds.get()
+        requireD8(timeout > 0) { "D8 timeout must be greater than zero seconds, got $timeout." }
+
+        val process = try {
+            ProcessBuilder(command)
+                .directory(launcherFile.get().asFile.parentFile)
+                .redirectOutput(stdoutFile)
+                .redirectError(stderrFile)
+                .start()
+        } catch (error: Exception) {
+            throw GradleException("Could not start D8 process $processName; diagnostics: $processLogs", error)
+        }
+
+        if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
+            process.destroy()
+            if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor()
+            }
+            throw GradleException(
+                "D8 process $processName timed out after $timeout seconds; " +
+                    "stdout: $stdoutFile; stderr: $stderrFile"
+            )
+        }
+
+        val stdout = stdoutFile.takeIf { it.isFile }?.readText().orEmpty()
+        if (process.exitValue() != 0) {
+            throw GradleException(
+                "D8 process $processName exited with code ${process.exitValue()}; " +
+                    "stdout: $stdoutFile; stderr: $stderrFile"
+            )
+        }
+        return stdout
+    }
+
+    private fun validateCaseReports(
+        stdout: String,
+        benchmarkName: String,
+        expectedModes: List<String>,
+        versionInfo: String,
+    ): List<ReportFile> {
+        val lines = stdout.lineSequence().toList()
+        requireD8(lines.count { it == "BENCHMARK_COMPLETE" } == 1) {
+            "D8 case $benchmarkName did not emit exactly one BENCHMARK_COMPLETE marker."
+        }
+        requireD8(lines.none { it.startsWith("BENCHMARK_CASES:") }) {
+            "D8 case $benchmarkName unexpectedly emitted a case discovery marker."
+        }
+        val reportLines = lines.filter { it.startsWith("BENCHMARK_REPORT:") }
+        requireD8(reportLines.size == expectedModes.size) {
+            "D8 case $benchmarkName emitted ${reportLines.size} reports; expected ${expectedModes.size}."
+        }
+
+        val reports = reportLines.map { line ->
+            val json = line.removePrefix("BENCHMARK_REPORT:")
+            val report = try {
+                JsonSlurper().parseText(json) as? Map<*, *>
+            } catch (error: Exception) {
+                throw GradleException("D8 case $benchmarkName emitted invalid report JSON.", error)
+            } ?: throw GradleException("D8 case $benchmarkName emitted a non-object report.")
+            requireD8(report["platform"] == "wasmd8") {
+                "D8 case $benchmarkName emitted platform ${report["platform"]}, expected wasmd8."
+            }
+            requireD8(report["versionInfo"] == versionInfo) {
+                "D8 case $benchmarkName emitted versionInfo ${report["versionInfo"]}, expected $versionInfo."
+            }
+            val results = report["results"] as? List<*>
+                ?: throw GradleException("D8 case $benchmarkName report has no results array.")
+            requireD8(results.size == 1) {
+                "D8 case $benchmarkName report must contain exactly one result, found ${results.size}."
+            }
+            val result = results.single() as? Map<*, *>
+                ?: throw GradleException("D8 case $benchmarkName report contains a non-object result.")
+            val mode = result["mode"] as? String
+                ?: throw GradleException("D8 case $benchmarkName report is missing its mode.")
+            val expectedName = if (mode == "startup") "${benchmarkName}_startup" else benchmarkName
+            requireD8(mode in expectedModes && result["name"] == expectedName) {
+                "Unexpected d8 result for $benchmarkName: name=${result["name"]}, mode=$mode."
+            }
+            ReportFile("${result["name"]}.json", json)
+        }
+
+        val actualModes = reports.map { report ->
+            val reportObject = JsonSlurper().parseText(report.json) as Map<*, *>
+            val result = (reportObject["results"] as List<*>).single() as Map<*, *>
+            result["mode"] as String
+        }
+        requireD8(actualModes == expectedModes) {
+            "D8 case $benchmarkName emitted modes $actualModes; expected startup-before-simple order $expectedModes."
+        }
+        return reports
+    }
+
+    private fun publishReports(reports: List<ReportFile>) {
+        val staging = temporaryDir.resolve("validated-d8-reports")
+        if (staging.exists()) staging.deleteRecursively()
+        staging.mkdirs()
+        requireD8(reports.map { it.name }.distinct().size == reports.size) {
+            "D8 generated duplicate report filenames."
+        }
+        reports.forEach { report -> staging.resolve(report.name).writeText(report.json) }
+
+        val destination = reportDirectory.get().asFile
+        destination.mkdirs()
+        destination.listFiles { file -> file.extension == "json" }.orEmpty().forEach { file ->
+            requireD8(file.delete()) { "Could not replace prior benchmark report ${file.path}." }
+        }
+        staging.listFiles().orEmpty().forEach { file ->
+            Files.move(file.toPath(), destination.resolve(file.name).toPath(), REPLACE_EXISTING)
+        }
+        logger.lifecycle("Published ${reports.size} validated d8 report(s) to ${destination.path}.")
+    }
+
+    private fun List<String>.valueFor(key: String): String? =
+        firstOrNull { it.substringBefore('=').equals(key, ignoreCase = true) }
+            ?.substringAfter('=', missingDelimiterValue = "")
+
+    private fun String.sanitizePathSegment(): String = replace(Regex("[^A-Za-z0-9_.-]"), "_")
+
+    private fun requireD8(value: Boolean, lazyMessage: () -> String) {
+        if (!value) throw GradleException(lazyMessage())
+    }
 }
 
 allprojects {
@@ -47,6 +298,13 @@ val isCompositeBuild = isExplicitCompositeBuild || !skikoVersion.isPresent
 val isWebTargetEnabled = providers.gradleProperty("skiko.wasm.enabled").orNull != "false"
 val isMacosTargetEnabled = providers.gradleProperty("skiko.native.enabled").orNull != "false"
 val runArguments: String? by project
+
+val d8EnvSpec = if (isWebTargetEnabled) {
+    plugins.apply(D8Plugin::class.java)
+    extensions.getByType<D8EnvSpec>()
+} else {
+    null
+}
 
 val hostOs = when {
     System.getProperty("os.name") == "Mac OS X" -> "macos"
@@ -122,23 +380,23 @@ dependencies {
 
 val unpackedWasmRuntime = layout.buildDirectory.dir("resources")
 
+val selectedWasmRuntimeJars = providers.provider {
+    if (isCompositeBuild) {
+        val skikoBuildDir = gradle.includedBuild("skiko").projectDir
+        setOf(
+            skikoBuildDir.resolve("build/libs/skiko-wasm-0.0.0-SNAPSHOT.jar"),
+            skikoBuildDir.resolve("skiko-ganesh/build/libs/skiko-wasm-0.0.0-SNAPSHOT.jar"),
+        )
+    } else {
+        resolvePublishedWasmRuntime()
+    }
+}
+
 val unpackWasmRuntime = tasks.register("unpackWasmRuntime", Copy::class) {
     into(unpackedWasmRuntime)
     exclude("META-INF/**")
     outputs.upToDateWhen { false }
-    from(providers.provider {
-        val runtimeFiles = if (isCompositeBuild) {
-            val skikoBuildDir = gradle.includedBuild("skiko").projectDir
-            files(
-                skikoBuildDir.resolve("build/libs/skiko-wasm-0.0.0-SNAPSHOT.jar"),
-                skikoBuildDir.resolve("skiko-ganesh/build/libs/skiko-wasm-0.0.0-SNAPSHOT.jar"),
-            )
-        } else {
-            resolvePublishedWasmRuntime()
-        }
-
-        runtimeFiles.map { zipTree(it) }
-    })
+    from(selectedWasmRuntimeJars.map { runtimeFiles -> runtimeFiles.map { zipTree(it) } })
 
     if (isCompositeBuild) {
         dependsOn(gradle.includedBuild("skiko").task(":skikoWasmJar"))
@@ -164,6 +422,87 @@ fun resolvePublishedWasmRuntime(): Set<File> {
             "Tried legacy org.jetbrains.skiko:skiko-js-wasm-runtime:${skikoVersion.get()}:\n" +
             "${legacyResult.exceptionOrNull()?.message}"
     )
+}
+
+if (isWebTargetEnabled) {
+    tasks.register<Sync>("prepareWasmJsD8Runtime") {
+        group = "benchmark"
+        description = "Stages the optimized Wasm executable and Skiko shell runtime for d8."
+        dependsOn("wasmJsProductionExecutableCompileSync", unpackWasmRuntime)
+        from(layout.buildDirectory.dir("compileSync/wasmJs/main/productionExecutable/optimized"))
+        from(selectedWasmRuntimeJars.map { runtimeFiles -> runtimeFiles.map { zipTree(it) } }) {
+            exclude("META-INF/**")
+        }
+        from("src/d8/launcher.mjs")
+        from("src/d8/skiko-loader.mjs")
+        into(layout.buildDirectory.dir("d8/production"))
+
+        doLast {
+            val runtimeVersion = if (isCompositeBuild) "current checkout" else skikoVersion.get()
+            val runtimeDirectory = destinationDir
+            val shellLoader = runtimeDirectory.resolve("skikod8.mjs")
+            if (!shellLoader.isFile) {
+                throw GradleException(
+                    "Skiko Wasm runtime for $runtimeVersion is missing required shell loader skikod8.mjs."
+                )
+            }
+            val coreWasm = runtimeDirectory.resolve("skiko.wasm")
+            if (!coreWasm.isFile) {
+                throw GradleException(
+                    "Skiko Wasm runtime for $runtimeVersion is missing required core binary skiko.wasm."
+                )
+            }
+            val ganeshWasm = runtimeDirectory.resolve("skiko-ganesh.wasm")
+            if (!ganeshWasm.isFile) {
+                throw GradleException(
+                    "Skiko Ganesh runtime for $runtimeVersion is missing required side module skiko-ganesh.wasm."
+                )
+            }
+
+            val loaderText = shellLoader.readText()
+            val loaderInvocation = "loadSkikoWASM().then"
+            if (!loaderText.contains(loaderInvocation)) {
+                throw GradleException(
+                    "Skiko shell loader for $runtimeVersion is incompatible: expected $loaderInvocation."
+                )
+            }
+            shellLoader.writeText(
+                "import { d8SkikoOptions } from './skiko-loader.mjs';\n" +
+                    loaderText.replace(loaderInvocation, "loadSkikoWASM(d8SkikoOptions).then")
+            )
+            shellLoader.copyTo(runtimeDirectory.resolve("skiko.mjs"), overwrite = true)
+
+            val ganesh = runtimeDirectory.resolve("skiko-ganesh.mjs")
+            val extensionUrl = Regex("""new URL\(["']\./skiko-ganesh\.wasm["'],\s*import\.meta\.url\)\.href""")
+            check(ganesh.isFile && extensionUrl.containsMatchIn(ganesh.readText())) {
+                "Missing or incompatible skiko-ganesh.mjs for $runtimeVersion"
+            }
+            ganesh.writeText(
+                "import { resolveSkikoPath } from './skiko-loader.mjs';\n" +
+                    extensionUrl.replace(ganesh.readText()) { "resolveSkikoPath('./skiko-ganesh.wasm')" }
+            )
+        }
+    }
+}
+
+if (isWebTargetEnabled) {
+    tasks.register<WasmJsD8BenchmarkRun>("wasmJsD8BenchmarkRun") {
+        group = "benchmark"
+        description = "Runs supported Wasm benchmark cases sequentially in isolated d8 processes."
+        dependsOn("prepareWasmJsD8Runtime", "kotlinWasmD8Setup")
+        d8Executable.set(d8EnvSpec!!.executable)
+        launcherFile.set(layout.buildDirectory.file("d8/production/launcher.mjs"))
+        benchmarkArguments.set(
+            runArguments?.split(Regex("\\s+"))?.filter { it.isNotBlank() }.orEmpty()
+        )
+        timeoutSeconds.set(
+            providers.gradleProperty("skiko.benchmark.d8.timeoutSeconds")
+                .map { it.toLong() }
+                .orElse(30L * 60L)
+        )
+        reportDirectory.set(layout.buildDirectory.dir("benchmarks/json-reports"))
+        diagnosticDirectory.set(layout.buildDirectory.dir("benchmarks/d8-logs"))
+    }
 }
 
 val generateBenchmarkFontData = tasks.register("generateBenchmarkFontData") {
@@ -275,6 +614,7 @@ val Task.requiresSkikoVersion: Boolean
         "wasmJsBrowserDevelopmentRun",
         "runJsBrowserAndSaveStats",
         "runWasmBrowserAndSaveStats",
+        "wasmJsD8BenchmarkRun",
     )
 
 val String.referencesSkikoBenchmarkTask: Boolean
@@ -289,6 +629,7 @@ val String.referencesSkikoBenchmarkTask: Boolean
             "wasmJsBrowserDevelopmentRun",
             "runJsBrowserAndSaveStats",
             "runWasmBrowserAndSaveStats",
+            "wasmJsD8BenchmarkRun",
         )
     }
 
