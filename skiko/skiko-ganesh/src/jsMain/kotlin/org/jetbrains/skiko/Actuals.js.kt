@@ -1,4 +1,4 @@
-@file:JsModule("./js-skiko-ganesh-reexport-symbols.mjs")
+@file:JsModule("./skiko.mjs")
 @file:JsNonModule
 
 package org.jetbrains.skiko
