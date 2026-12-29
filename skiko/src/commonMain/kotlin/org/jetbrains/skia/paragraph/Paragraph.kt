@@ -4,19 +4,21 @@ import org.jetbrains.skia.*
 import org.jetbrains.skia.impl.*
 import org.jetbrains.skia.impl.Library.Companion.staticLoad
 
-class Paragraph internal constructor(ptr: NativePointer, text: ManagedString?) : Managed(ptr, _FinalizerHolder.PTR) {
+class Paragraph internal constructor(
+    ptr: NativePointer,
+    // The strings passed to ParagraphBuilder.addText; empty if there were none, or if the paragraph is closed
+    private var textChunks: List<String>,
+    // The length of the text in UTF-8 bytes, including the ones Skia adds for each placeholder
+    internal val textUtf8Length: Int
+) : Managed(ptr, _FinalizerHolder.PTR) {
     companion object {
         init {
             staticLoad()
         }
     }
 
-    private var _text: ManagedString?
     override fun close() {
-        if (_text != null) {
-            _text!!.close()
-            _text = null
-        }
+        textChunks = emptyList()
         super.close()
     }
 
@@ -154,17 +156,16 @@ class Paragraph internal constructor(ptr: NativePointer, text: ManagedString?) :
 
     val lineMetrics: Array<LineMetrics>
         get() = try {
-            if (_text == null) {
-                arrayOf<LineMetrics>()
+            if (textChunks.isEmpty()) {
+                arrayOf()
             } else {
                 Stats.onNativeCall()
                 interopScope {
-                    _nGetLineMetrics(_ptr, getPtr(_text)).fromInterop(LineMetrics)
+                    _nGetLineMetrics(_ptr).fromInterop(LineMetrics)
                 }
             }
         } finally {
             reachabilityBarrier(this)
-            reachabilityBarrier(_text)
         }
     val lineNumber: Int
         get() = try {
@@ -218,88 +219,113 @@ class Paragraph internal constructor(ptr: NativePointer, text: ManagedString?) :
     // public Paragraph updateText(int from, String text) {
     //     Stats.onNativeCall();
     //     _nUpdateText(_ptr, from, text);
-    //     // TODO: update _text
+    //     // TODO: update textChunks
     //     return this;
     // }
 
     /**
-     * `from` and `to` are ignored by skia
-     * and change applies to the whole paragraph text
-     * see: https://github.com/JetBrains/skia/blob/51072f3e6d263eeffed4c3038655ab1bf9cf8439/modules/skparagraph/src/ParagraphImpl.cpp#L1069
+     * Updates the font size of the paragraph.
      */
+    fun updateFontSize(size: Float): Paragraph {
+        return try {
+            if (textChunks.isNotEmpty()) {
+                Stats.onNativeCall()
+                _nUpdateFontSize(_ptr, 0, textUtf8Length, size)
+            }
+            this
+        } finally {
+            reachabilityBarrier(this)
+        }
+    }
+
+    /**
+     * Updates the font size of the entire paragraph.
+     *
+     * @param from Ignored.
+     * @param to Ignored.
+     */
+    @Deprecated(
+        message = "Updating only a part of the text is not supported. Use the overload without a range.",
+        replaceWith = ReplaceWith("updateFontSize(size)")
+    )
     fun updateFontSize(from: Int, to: Int, size: Float): Paragraph {
+        return updateFontSize(size)
+    }
+
+    /**
+     * Updates the foreground paint of the paragraph.
+     */
+    fun updateForegroundPaint(paint: Paint): Paragraph {
         return try {
-            if (_text != null) {
+            if (textChunks.isNotEmpty()) {
                 Stats.onNativeCall()
-                _nUpdateFontSize(
-                    _ptr,
-                    from,
-                    to,
-                    size,
-                    getPtr(_text)
-                )
+                _nUpdateForegroundPaint(_ptr, 0, textUtf8Length, getPtr(paint))
             }
             this
         } finally {
             reachabilityBarrier(this)
-            reachabilityBarrier(_text)
+            reachabilityBarrier(paint)
         }
     }
 
     /**
-     * `from` and `to` are ignored by skia
-     * and change applies to the whole paragraph text
+     * Updates the foreground paint of the entire paragraph.
+     *
+     * @param from Ignored.
+     * @param to Ignored.
      */
+    @Deprecated(
+        message = "Updating only a part of the text is not supported. Use the overload without a range.",
+        replaceWith = ReplaceWith("updateForegroundPaint(paint)")
+    )
     fun updateForegroundPaint(from: Int, to: Int, paint: Paint): Paragraph {
+        return updateForegroundPaint(paint)
+    }
+
+    /**
+     * Updates the background paint of the entire paragraph.
+     */
+    fun updateBackgroundPaint(paint: Paint): Paragraph {
         return try {
-            if (_text != null) {
+            if (textChunks.isNotEmpty()) {
                 Stats.onNativeCall()
-                _nUpdateForegroundPaint(
-                    _ptr,
-                    from,
-                    to,
-                    getPtr(paint),
-                    getPtr(_text)
-                )
+                _nUpdateBackgroundPaint(_ptr, 0, textUtf8Length, getPtr(paint))
             }
             this
         } finally {
             reachabilityBarrier(this)
             reachabilityBarrier(paint)
-            reachabilityBarrier(_text)
         }
     }
 
     /**
-     * `from` and `to` are ignored by skia
-     * and change applies to the whole paragraph text
+     * Updates the background paint of the entire paragraph.
+     *
+     * @param from Ignored.
+     * @param to Ignored.
      */
+    @Deprecated(
+        message = "Updating only a part of the text is not supported. Use the overload without a range.",
+        replaceWith = ReplaceWith("updateBackgroundPaint(paint)")
+    )
     fun updateBackgroundPaint(from: Int, to: Int, paint: Paint): Paragraph {
-        return try {
-            if (_text != null) {
-                Stats.onNativeCall()
-                _nUpdateBackgroundPaint(
-                    _ptr,
-                    from,
-                    to,
-                    getPtr(paint),
-                    getPtr(_text)
-                )
-            }
-            this
-        } finally {
-            reachabilityBarrier(this)
-            reachabilityBarrier(paint)
-            reachabilityBarrier(_text)
-        }
+        return updateBackgroundPaint(paint)
     }
 
     fun getText(): String {
-        return try {
-            return _text.toString()
-        } finally {
-            reachabilityBarrier(this)
-            reachabilityBarrier(_text)
+        // No text was added, or the paragraph is closed
+        if (textChunks.isEmpty()) return ""
+
+        // For valid text, this is the same as textChunks.joinToString(""). The native string is needed only for
+        // unpaired surrogates: converting to UTF-8 replaces them with U+FFFD, so this returns the text as Skia sees it.
+
+        // The chunks are appended one by one because ParagraphBuilder.addText also converts each one separately, so a
+        // surrogate pair split between two chunks is two unpaired surrogates.
+        return ManagedString(textChunks.first()).use { text ->
+            for (i in 1 until textChunks.size) {
+                text.append(textChunks[i])
+            }
+            text.toString()
         }
     }
 
@@ -309,7 +335,6 @@ class Paragraph internal constructor(ptr: NativePointer, text: ManagedString?) :
 
     init {
         Stats.onNativeCall()
-        _text = text
     }
 }
 
@@ -414,7 +439,7 @@ private external fun _nGetWordBoundary(ptr: NativePointer, offset: Int, result: 
 // font scaler.
 // Native call path: ParagraphImpl::getLineMetrics -> TextLine::getMetrics -> SkFont::getMetrics -> findOrCreateStrike
 @ForceNativeThreadState
-private external fun _nGetLineMetrics(ptr: NativePointer, textPtr: NativePointer): InteropPointer
+private external fun _nGetLineMetrics(ptr: NativePointer): InteropPointer
 
 @ExternalSymbolName("org_jetbrains_skia_paragraph_Paragraph__1nGetLineNumber")
 // No ForceNativeThreadState: returns the stored number of lines, so it is short and cannot block.
@@ -453,23 +478,25 @@ private external fun _nGetUnresolvedCodepoints(ptr: NativePointer, result: Inter
 // Native call path: ParagraphImpl::updateTextAlign -> ParagraphStyle::setTextAlign
 private external fun _nUpdateAlignment(ptr: NativePointer, Align: Int)
 
+// The range (in UTF-8 bytes) passed to the update functions below must be the entire text. Skia applies the update to the
+// entire paragraph regardless of the range, but its debug builds assert this.
+
 @ExternalSymbolName("org_jetbrains_skia_paragraph_Paragraph__1nUpdateFontSize")
-// Needs ForceNativeThreadState: converts text indices over the whole text, and loops over all text styles, so its time
-// grows with the text length and style count.
-// Native call path: UtfIndicesConverter::from16To8 -> ParagraphImpl::updateFontSize
+// Needs ForceNativeThreadState: loops over all text styles, so its time grows with the style count.
+// Native call path: ParagraphImpl::updateFontSize
 @ForceNativeThreadState
-private external fun _nUpdateFontSize(ptr: NativePointer, from: Int, to: Int, size: Float, textPtr: NativePointer)
+private external fun _nUpdateFontSize(ptr: NativePointer, from: Int, to: Int, size: Float)
 
 @ExternalSymbolName("org_jetbrains_skia_paragraph_Paragraph__1nUpdateForegroundPaint")
 // Needs ForceNativeThreadState: replacing each style's paint can free the last reference to a shader or image, and its
 // time grows with the number of text styles.
 // Native call path: ParagraphImpl::updateForegroundPaint -> TextStyle::setForegroundPaint
 @ForceNativeThreadState
-private external fun _nUpdateForegroundPaint(ptr: NativePointer, from: Int, to: Int, paintPtr: NativePointer, textPtr: NativePointer)
+private external fun _nUpdateForegroundPaint(ptr: NativePointer, from: Int, to: Int, paintPtr: NativePointer)
 
 @ExternalSymbolName("org_jetbrains_skia_paragraph_Paragraph__1nUpdateBackgroundPaint")
 // Needs ForceNativeThreadState: replacing each style's paint can free the last reference to a shader or image, and its
 // time grows with the number of text styles.
 // Native call path: ParagraphImpl::updateBackgroundPaint -> TextStyle::setBackgroundPaint
 @ForceNativeThreadState
-private external fun _nUpdateBackgroundPaint(ptr: NativePointer, from: Int, to: Int, paintPtr: NativePointer, textPtr: NativePointer)
+private external fun _nUpdateBackgroundPaint(ptr: NativePointer, from: Int, to: Int, paintPtr: NativePointer)

@@ -139,13 +139,11 @@ extern "C" JNIEXPORT void JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt_
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt__1nGetLineMetrics
-  (JNIEnv* env, jclass jclass, jlong ptr, jlong textPtr) {
+  (JNIEnv* env, jclass jclass, jlong ptr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>(static_cast<uintptr_t>(ptr));
-    SkString* text = reinterpret_cast<SkString*>(static_cast<uintptr_t>(textPtr));
     std::vector<LineMetrics> res;
     instance->getLineMetrics(res);
     jobjectArray resArray = env->NewObjectArray((jsize) res.size(), skija::paragraph::LineMetrics::cls, nullptr);
-    auto conv = skija::UtfIndicesConverter(*text);
     for (int i = 0; i < res.size(); ++i) {
         LineMetrics lm = res[i];
         size_t startIndex = lm.fStartIndex;
@@ -208,27 +206,21 @@ extern "C" JNIEXPORT void JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt_
 // }
 
 extern "C" JNIEXPORT void JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt__1nUpdateFontSize
-  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jfloat fontSize, jlong textPtr) {
+  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jfloat fontSize) {
     Paragraph* instance = reinterpret_cast<Paragraph*>(static_cast<uintptr_t>(ptr));
-    SkString* text = reinterpret_cast<SkString*>(static_cast<uintptr_t>(textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateFontSize(conv.from16To8(from), conv.from16To8(to), fontSize);
+    return instance->updateFontSize(from, to, fontSize);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt__1nUpdateForegroundPaint
-  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jlong paintPtr, jlong textPtr) {
+  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jlong paintPtr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>(static_cast<uintptr_t>(ptr));
     SkPaint* paint = reinterpret_cast<SkPaint*>(static_cast<uintptr_t>(paintPtr));
-    SkString* text = reinterpret_cast<SkString*>(static_cast<uintptr_t>(textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateForegroundPaint(conv.from16To8(from), conv.from16To8(to), *paint);
+    return instance->updateForegroundPaint(from, to, *paint);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_org_jetbrains_skia_paragraph_ParagraphKt__1nUpdateBackgroundPaint
-  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jlong paintPtr, jlong textPtr) {
+  (JNIEnv* env, jclass jclass, jlong ptr, jint from, jint to, jlong paintPtr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>(static_cast<uintptr_t>(ptr));
     SkPaint* paint = reinterpret_cast<SkPaint*>(static_cast<uintptr_t>(paintPtr));
-    SkString* text = reinterpret_cast<SkString*>(static_cast<uintptr_t>(textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateBackgroundPaint(conv.from16To8(from), conv.from16To8(to), *paint);
+    return instance->updateBackgroundPaint(from, to, *paint);
 }

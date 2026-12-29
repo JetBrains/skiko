@@ -54,6 +54,12 @@ SKIKO_EXPORT void org_jetbrains_skia_paragraph_ParagraphBuilder__1nAddPlaceholde
     instance->addPlaceholder({width, height, static_cast<PlaceholderAlignment>(alignment), static_cast<TextBaseline>(baselinePosition), baseline});
 }
 
+SKIKO_EXPORT KInt org_jetbrains_skia_paragraph_ParagraphBuilder__1nGetTextUtf8Length
+  (KNativePointer ptr) {
+    ParagraphBuilder* instance = reinterpret_cast<ParagraphBuilder*>((ptr));
+    return static_cast<KInt>(instance->getText().size());
+}
+
 SKIKO_EXPORT KNativePointer org_jetbrains_skia_paragraph_ParagraphBuilder__1nBuild
   (KNativePointer ptr) {
     ParagraphBuilder* instance = reinterpret_cast<ParagraphBuilder*>((ptr));

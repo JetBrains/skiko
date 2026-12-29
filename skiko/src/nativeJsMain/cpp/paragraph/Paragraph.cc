@@ -119,10 +119,8 @@ SKIKO_EXPORT void org_jetbrains_skia_paragraph_Paragraph__1nGetWordBoundary
 
 
 SKIKO_EXPORT KNativePointer org_jetbrains_skia_paragraph_Paragraph__1nGetLineMetrics
-  (KNativePointer ptr, KNativePointer textPtr) {
+  (KNativePointer ptr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>((ptr));
-    SkString* text = reinterpret_cast<SkString*>((textPtr));
-
     std::vector<LineMetrics>* res = new std::vector<LineMetrics>;
     instance->getLineMetrics(*res);
     return res;
@@ -170,27 +168,21 @@ SKIKO_EXPORT void org_jetbrains_skia_paragraph_Paragraph__1nUpdateAlignment
 }
 
 SKIKO_EXPORT void org_jetbrains_skia_paragraph_Paragraph__1nUpdateFontSize
-  (KNativePointer ptr, KInt from, KInt to, KFloat fontSize, KNativePointer textPtr) {
+  (KNativePointer ptr, KInt from, KInt to, KFloat fontSize) {
     Paragraph* instance = reinterpret_cast<Paragraph*>((ptr));
-    SkString* text = reinterpret_cast<SkString*>((textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateFontSize(conv.from16To8(from), conv.from16To8(to), fontSize);
+    return instance->updateFontSize(from, to, fontSize);
 }
 
 SKIKO_EXPORT void org_jetbrains_skia_paragraph_Paragraph__1nUpdateForegroundPaint
-  (KNativePointer ptr, KInt from, KInt to, KNativePointer paintPtr, KNativePointer textPtr) {
+  (KNativePointer ptr, KInt from, KInt to, KNativePointer paintPtr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>((ptr));
     SkPaint* paint = reinterpret_cast<SkPaint*>((paintPtr));
-    SkString* text = reinterpret_cast<SkString*>((textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateForegroundPaint(conv.from16To8(from), conv.from16To8(to), *paint);
+    return instance->updateForegroundPaint(from, to, *paint);
 }
 
 SKIKO_EXPORT void org_jetbrains_skia_paragraph_Paragraph__1nUpdateBackgroundPaint
-  (KNativePointer ptr, KInt from, KInt to, KNativePointer paintPtr, KNativePointer textPtr) {
+  (KNativePointer ptr, KInt from, KInt to, KNativePointer paintPtr) {
     Paragraph* instance = reinterpret_cast<Paragraph*>((ptr));
     SkPaint* paint = reinterpret_cast<SkPaint*>((paintPtr));
-    SkString* text = reinterpret_cast<SkString*>((textPtr));
-    auto conv = skija::UtfIndicesConverter(*text);
-    return instance->updateBackgroundPaint(conv.from16To8(from), conv.from16To8(to), *paint);
+    return instance->updateBackgroundPaint(from, to, *paint);
 }
