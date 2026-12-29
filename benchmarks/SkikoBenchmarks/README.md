@@ -89,14 +89,14 @@ that make sense for synchronous Skia operations:
 ```bash
 ./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm \
     version=<skiko-version> \
-    modes=SIMPLE,STARTUP
+    modes=simple,startup
 ```
 
 Supported modes:
 
 ```text
-SIMPLE            warmed repeated operation timing; default mode
-STARTUP           first operation timing with no warmup
+simple            warmed repeated operation timing; default mode
+startup           first operation timing with no warmup
 ```
 
 ## Writing Benchmarks
@@ -106,7 +106,7 @@ should only contain the work the benchmark claims to measure:
 
 - Build expensive, immutable inputs (source images, filters, fonts, text blobs, laid-out
   paragraphs) in a `BenchmarkFixture`. The fixture is created on the first `operation()` call,
-  so `SIMPLE` excludes it (it happens during warmups) and `STARTUP` includes it as a first-use cost.
+  so `simple` excludes it (it happens during warmups) and `startup` includes it as a first-use cost.
 - Release the fixture in `BenchmarkCase.tearDown`, before `GpuBenchmarkSurfaceProvider.close()`
   for GPU cases. Raster and GPU variants in one file can share a fixture, because `close()` is
   idempotent and the next `get()` recreates it.
@@ -127,46 +127,58 @@ that fallback only provides Roboto, so such glyphs may render as missing-glyph b
 Results recorded before text benchmarks switched to the bundled font, and before setup moved
 into fixtures, are not comparable with newer results. Text benchmarks now draw real glyphs, so
 they get slower. Benchmarks that used to rebuild their inputs in every iteration get much faster
-in `SIMPLE`.
+in `simple`.
 
 ## Compare Artifacts
 
+The compared targets are the product of the `version` and `platform` lists
+(platforms: `wasm`, `js`, `jvm`, `macos`), each taking one or two comma-separated values:
+
+```text
+version=A platform=wasm        A vs the current checkout, both on wasm
+version=A,B platform=wasm      A vs B on wasm (regression comparison)
+version=X platform=js,wasm     X on js vs X on wasm (cross-target comparison)
+version=A,B platform=js,wasm   all four combinations: a version comparison per
+                               platform and a platform comparison per version
+```
+
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<old-skiko-version> \
-    v2=<new-skiko-version> \
+    version=<old-skiko-version>,<new-skiko-version> \
     platform=wasm \
     runs=3 \
-    modes=SIMPLE \
+    modes=simple \
     metric=average
 ```
 
-If `v2` is omitted, the comparison target is the current checkout using the
-composite build path:
+The script runs missing benchmark data, reads archived JSON reports, and prints a stdout
+table with the selected timing metric, the difference between the targets, and status.
+`metric=average` is the default; `metric=median` and `metric=min` compare by `medianMillis`
+and `minMillis`.
+`skipExisting=true` reuses archived runs:
 
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<published-skiko-version> \
+    version=<old-skiko-version>,<new-skiko-version> \
     platform=wasm \
-    runs=3 \
-    modes=SIMPLE,STARTUP
-```
-
-The comparison script runs missing benchmark data, reads archived JSON reports, and prints a
-stdout table with the selected timing metric, percentage difference, and status.
-`metric=average` is the default. Use `metric=median` to compare by `medianMillis`.
-
-To reuse existing archives:
-
-```bash
-./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<old-skiko-version> \
-    v2=<new-skiko-version> \
-    platform=wasm \
-    runs=3 \
     metric=median \
     skipExisting=true
 ```
+
+Runs of all targets are interleaved (run 1 of every target, then run 2 of every target,
+...) so machine drift cannot systematically bias one side. The Status column applies to
+every row: `++` when the second target is more than 5% faster, `--` when it is more than
+5% slower, `~~` when the targets are within 5% of each other. When the platforms differ,
+the Diff column reports the ratio of the second target's time to the first (`2.31`
+means the second target took 2.31 times as long), and a summary line counts on how many
+benchmarks each platform was faster.
+
+Artifact sizes are read from `artifact-size.txt`, which `run_benchmarks.main.kts` records
+in each archived run directory at run time. When an archive has no recorded size — jvm
+runs resolve the skiko jar through Gradle without a local copy, and older archives
+predate size recording — the legend falls back to the published artifact in mavenLocal.
+Results are archived per target, so `skipExisting=true` reuses one target's existing runs
+even if the other target still needs to run.
 
 To search for a degradation across versions:
 

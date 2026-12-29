@@ -4,6 +4,7 @@
 
 import java.io.File
 import java.net.URI
+import java.net.URLEncoder
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -17,7 +18,7 @@ enum class Platform(val platformName: String) {
 
     companion object {
         fun fromString(name: String): Platform =
-            entries.find { it.platformName == name }
+            entries.find { it.platformName.equals(name, ignoreCase = true) }
                 ?: throw IllegalArgumentException("Unsupported platform: $name. Supported: ${entries.joinToString { it.platformName }}")
     }
 }
@@ -36,13 +37,14 @@ val gradlew = repoRoot.resolve("gradlew")
 
 fun main(args: Array<String>) {
     if (args.isEmpty()) {
-        println("Usage: ./run_benchmarks.main.kts <platform> version=<version> [runs=1] [benchmarks=<name1,name2,...>] [modes=SIMPLE|STARTUP] [any other gradle args]")
+        println("Usage: ./run_benchmarks.main.kts <platform> version=<version> [runs=1] [startRun=<number>] [benchmarks=<name1,name2,...>] [modes=simple|startup] [any other gradle args]")
         println("Platforms: ${Platform.entries.joinToString { it.platformName }}")
         println("Arguments:")
         println("  runs=<number> (default: 1)")
+        println("  startRun=<number> (default: 1; number of the first run, so results fill <version>_run<startRun> and onward)")
         println("  version=<skiko-version> (required)")
         println("  benchmarks=<name1,name2,...>")
-        println("  modes=SIMPLE,STARTUP (default: SIMPLE)")
+        println("  modes=simple,startup (default: simple)")
         println("  any other gradle args")
         return
     }
@@ -54,15 +56,19 @@ fun main(args: Array<String>) {
     }.toMutableMap()
 
     val runs = argMap.remove("runs")?.toIntOrNull() ?: 1
+    val startRun = argMap.remove("startRun")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
     val version = argMap.remove("version")
         ?.takeIf { it.isNotBlank() }
         ?: throw IllegalArgumentException("Missing required argument: version=<skiko-version>")
     val benchmarkName = argMap["benchmarks"]
-    val modes = argMap["modes"] ?: "SIMPLE"
+    val modes = argMap["modes"] ?: "simple"
 
     println("Running Skiko benchmarks for platform: ${platform.platformName}")
     println("Skiko version: $version")
     println("Number of runs: $runs")
+    if (startRun > 1) {
+        println("Starting at run number: $startRun")
+    }
     println("Modes: $modes")
     if (usesCompositeBuild(version, argMap)) {
         println("Composite build: true")
@@ -76,11 +82,12 @@ fun main(args: Array<String>) {
     }
 
     repeat(runs) { runIndex ->
-        val runNumber = runIndex + 1
-        println("\nRun $runNumber/$runs...")
+        val runNumber = startRun + runIndex
+        println("\nRun $runNumber/${startRun + runs - 1}...")
         cleanJsonReports()
         executeBenchmarks(version, runNumber, platform, argMap)
         collectResults(platform.platformName, version, runNumber)
+        recordArtifactSize(platform.platformName, version, runNumber)
     }
 }
 
@@ -92,12 +99,12 @@ fun executeBenchmarks(
 ) {
     val gradleArgs = gradleArgsFor(version, extraArgs, platform)
     val runArgs = mutableListOf(
-        "versionInfo=${version}_run${runIndex}",
+        "version=$version",
+        "run=$runIndex",
         "saveStatsToJSON=true"
     )
 
     if (platform == Platform.WASM || platform == Platform.JS) {
-        runArgs.add("runServer=true")
         runArgs.add("serverToken=${UUID.randomUUID()}")
     }
 
@@ -120,7 +127,7 @@ fun executeBenchmarks(
             )
             benchmarkServer.start()
             try {
-                val browserUrl = browserUrlFor(runArgs)
+                val browserUrl = browserUrlFor(platform, runArgs)
                 val browserIsOpenedByPlaywright = canOpenWithPlaywright()
                 executeGradleBenchmark(
                     task = if (platform == Platform.JS) "jsBrowserProductionRun" else "wasmJsBrowserProductionRun",
@@ -206,13 +213,20 @@ fun executeGradleBenchmark(
     browserUrl: String? = null
 ) {
     println("Running via Gradle task $task...")
-    val processBuilder = ProcessBuilder(
+    val gradleCommand = mutableListOf(
         gradlew.absolutePath,
         "-p", projectDir.absolutePath,
         task,
         "-PrunArguments=${runArgs.joinToString(" ")}",
-        *extraGradleArgs.toTypedArray(),
-    ).directory(projectDir).inheritIO()
+    )
+    // The page URL is built once by browserUrlFor and handed to Gradle, so the auto-opened
+    // browser and the Playwright fallback load the same URL. Gradle builds a URL itself only
+    // when a browser task is invoked directly with -PrunArguments and without this property.
+    browserUrl?.let { gradleCommand.add("-Pskiko.benchmark.browserUrl=$it") }
+    gradleCommand.addAll(extraGradleArgs)
+
+    val processBuilder = ProcessBuilder(*gradleCommand.toTypedArray())
+        .directory(projectDir).inheritIO()
 
     val process = processBuilder.start()
 
@@ -260,12 +274,26 @@ fun executeGradleBenchmark(
     }
 }
 
-fun browserUrlFor(runArgs: List<String>): String {
-    val query = runArgs
-        .mapIndexed { index, arg -> "arg$index=${arg.replace(" ", "%20")}" }
-        .joinToString("&")
-    return "http://localhost:8080?$query"
+fun browserUrlFor(platform: Platform, runArgs: List<String>): String {
+    val params = listOf("platform=${platform.platformName}") + runArgs.map { toQueryParam(it) }
+    return "http://localhost:8080?${params.joinToString("&")}"
 }
+
+// Each benchmark argument becomes one query parameter: "modes=simple" becomes modes=simple.
+// A bare-flag argument has no value, so it becomes a valueless parameter.
+fun toQueryParam(arg: String): String {
+    val separator = arg.indexOf('=')
+    return if (separator == -1) {
+        encodeUrlComponent(arg)
+    } else {
+        "${arg.substring(0, separator)}=${encodeUrlComponent(arg.substring(separator + 1))}"
+    }
+}
+
+// URLEncoder produces form encoding, while the benchmark page decodes with decodeURIComponent,
+// which does not treat '+' as a space.
+fun encodeUrlComponent(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
 
 fun openWithPlaywrightIfAvailable(url: String) {
     if (!canOpenWithPlaywright()) {
@@ -494,6 +522,41 @@ fun collectResults(platform: String, version: String, runIndex: Int) {
             println("Archived ${file.name} to ${targetFile.path}")
         }
     }
+}
+
+/**
+ * Records the built artifact's size next to the run's archived results.
+ *
+ * The size must be captured at run time: for the web targets `build/resources` is shared
+ * and overwritten by whichever target built last, so a later lookup could report the other
+ * target's size.
+ */
+fun recordArtifactSize(platform: String, version: String, runIndex: Int) {
+    val archiveDir = projectDir.resolve("build/benchmarks/archive/$platform/${version}_run$runIndex")
+    if (!archiveDir.exists()) return
+
+    val artifactSize = findArtifactSize(platform) ?: return
+    archiveDir.resolve("artifact-size.txt").writeText(artifactSize)
+    println("Recorded $platform artifact size: $artifactSize")
+}
+
+fun findArtifactSize(platform: String): String? {
+    val artifactFile = when (platform) {
+        "wasm", "js" -> projectDir.resolve("build/resources/skiko.wasm")
+        "jvm" -> {
+            val libsDir = projectDir.resolve("build/libs")
+            libsDir.listFiles { f -> f.name.startsWith("skiko") && f.extension == "jar" }
+                ?.maxByOrNull { it.lastModified() }
+        }
+        "macos" -> {
+            val executablesDir = projectDir.resolve("build/bin/macosArm64/releaseExecutable")
+            executablesDir.listFiles { f -> f.isFile && f.extension == "kexe" }
+                ?.maxByOrNull { it.lastModified() }
+        }
+        else -> null
+    }
+    if (artifactFile == null || !artifactFile.exists()) return null
+    return formatFileSize(artifactFile.length())
 }
 
 fun cleanJsonReports() {
