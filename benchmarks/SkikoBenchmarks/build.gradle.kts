@@ -139,7 +139,6 @@ abstract class WasmJsD8BenchmarkRun : DefaultTask() {
         val stderrFile = processLogs.resolve("$safeName.stderr.log")
         val command = listOf(
             d8Executable.get(),
-            "--expose-gc",
             "--module",
             launcherFile.get().asFile.absolutePath,
             "--",
@@ -158,16 +157,23 @@ abstract class WasmJsD8BenchmarkRun : DefaultTask() {
             throw GradleException("Could not start D8 process $processName; diagnostics: $processLogs", error)
         }
 
-        if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
-            process.destroy()
-            if (!process.waitFor(2, TimeUnit.SECONDS)) {
+        try {
+            if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
+                process.destroy()
+                if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    process.waitFor()
+                }
+                throw GradleException(
+                    "D8 process $processName timed out after $timeout seconds; " +
+                        "stdout: $stdoutFile; stderr: $stderrFile"
+                )
+            }
+        } finally {
+            if (process.isAlive) {
                 process.destroyForcibly()
                 process.waitFor()
             }
-            throw GradleException(
-                "D8 process $processName timed out after $timeout seconds; " +
-                    "stdout: $stdoutFile; stderr: $stderrFile"
-            )
         }
 
         val stdout = stdoutFile.takeIf { it.isFile }?.readText().orEmpty()

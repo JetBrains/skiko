@@ -46,34 +46,6 @@ The Kotlin/JS browser target uses the same flow and can be run separately:
 
 Its results are archived under `benchmarks/SkikoBenchmarks/build/benchmarks/archive/js/`.
 
-## Run Kotlin/Wasm in V8 d8
-
-Use the Kotlin-managed d8 setup for shell runs; no browser, Playwright, webpack server, or Ktor
-result collector is started:
-
-```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasmD8 \
-    version=current \
-    benchmarks=rect_grid_draw,path_parse_and_draw \
-    modes=startup,simple \
-    runs=2 \
-    startRun=3
-```
-
-The existing suite selects supported non-GPU cases. Unsupported GPU cases are skipped when mixed
-with runnable cases, and a selection with no d8-supported cases fails. d8 does not emulate WebGL
-or substitute raster results for GPU benchmarks. `startup` measures the first benchmark operation;
-shell startup and module loading happen before timing.
-
-Each selected case runs in a fresh d8 process. Reports use the canonical `wasmd8` platform label
-and are archived per run, for example:
-
-```text
-benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw.json
-benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw_startup.json
-benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/artifact-size.txt
-```
-
 Use any resolvable Skiko Maven version. The version is required; the benchmark
 project intentionally has no default Skiko artifact version.
 
@@ -108,6 +80,34 @@ Additional arguments:
 ```
 
 Each run prints a compact table to stdout and archives one JSON file per benchmark.
+
+## Run Kotlin/Wasm in V8 d8
+
+Use the Kotlin-managed d8 setup for shell runs; no browser, Playwright, webpack server, or Ktor
+result collector is started:
+
+```bash
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasmD8 \
+    version=current \
+    benchmarks=rect_grid_draw,path_parse_and_draw \
+    modes=startup,simple \
+    runs=2 \
+    startRun=3
+```
+
+The existing suite selects supported non-GPU cases. Unsupported GPU cases are skipped when mixed
+with runnable cases, and a selection with no d8-supported cases fails. d8 does not emulate WebGL
+or substitute raster results for GPU benchmarks. `startup` measures the first benchmark operation;
+shell startup and module loading happen before timing.
+
+Each selected case runs in a fresh d8 process. Reports use the canonical `wasmd8` platform label
+and are archived per run, for example:
+
+```text
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/rect_grid_draw_startup.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasmd8/current_run3/artifact-size.txt
+```
 
 ## Benchmark Modes
 
@@ -189,6 +189,10 @@ Compare browser Wasm with d8 using the same checkout and benchmark cases:
     runs=3 \
     benchmarks=rect_grid_draw
 ```
+
+Browser and d8 results are not measured the same way. d8 starts a new process for each case,
+while the browser runs all selected cases in one page, so JIT and heap state differ, especially
+for `startup`. Treat cross-platform differences as approximate.
 
 The script runs missing benchmark data, reads archived JSON reports, and prints a stdout
 table with the selected timing metric, the difference between the targets, and status.
