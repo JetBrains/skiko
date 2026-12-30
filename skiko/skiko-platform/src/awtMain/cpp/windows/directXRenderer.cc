@@ -143,6 +143,7 @@ struct LiveResizeState {
     SIZE enforcedChildSize = {};    // what the child is held at during a drag; see enforcedChildSizeForResizeStep
     bool inSizeMoveLoop = false;    // WM_ENTERSIZEMOVE..WM_EXITSIZEMOVE, which covers plain moves too
     bool liveResizeEngaged = false; // ...whereas this means an actual resize
+    bool yieldBeforeHold = false;   // a resize step has just been drawn; see WM_PAINT
     bool detached = false;          // uninstalled, but a proc we couldn't remove still needs us to forward; see below
 };
 
@@ -280,6 +281,7 @@ static LRESULT CALLBACK LiveResizeWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
         case WM_ENTERSIZEMOVE: {
             s->inSizeMoveLoop = true;
             s->liveResizeEngaged = false;
+            s->yieldBeforeHold = false;
             RECT rc; GetClientRect(hWnd, &rc);
             const SIZE clientSize = { rc.right - rc.left, rc.bottom - rc.top };
             s->enforcedChildSize = enforcedChildSizeForResizeStep(clientSize, clientSize);
@@ -308,6 +310,7 @@ static LRESULT CALLBACK LiveResizeWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
                 s->lastFrameClientSize = pendingSize;
                 applyEnforcedChildSize(s);
                 javaDrawFrameWhileLiveResizing(s, /*isResizeFrame*/ true);
+                s->yieldBeforeHold = true;
             }
             return r;
         }
@@ -318,6 +321,14 @@ static LRESULT CALLBACK LiveResizeWndProc(HWND hWnd, UINT msg, WPARAM wParam, LP
             // (both tried). Only WM_PAINT sits below input and so cannot starve the drag. needRender re-arms it by
             // invalidating the frame.
             if (s->inSizeMoveLoop && s->liveResizeEngaged && !isPumpingEdt()) {
+                // DWM doesn't show the geometry of the resize step until the modal loop gets control back from the
+                // first message it dispatches after it. The step's content has already been presented, so if drawing
+                // here takes us past the next composition, the content is shown ahead of the window. Return to the
+                // loop once without drawing, and draw on the next WM_PAINT, which comes because we don't validate here.
+                if (s->yieldBeforeHold) {
+                    s->yieldBeforeHold = false;
+                    return 0;
+                }
                 ValidateRect(hWnd, nullptr); // before rendering, so the re-arm below isn't cleared
                 // A hold is where Swing's async doLayout lands, so the size has to be re-asserted here too.
                 applyEnforcedChildSize(s);
