@@ -49,6 +49,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlin.math.absoluteValue
+import kotlin.math.sign
 import kotlin.random.Random
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -394,8 +395,35 @@ class SkiaLayerTest {
                 robot.waitForIdle()
                 robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
                 try {
-                    for (step in 1..steps) {
-                        robot.mouseMove(startX + by.width * step / steps, startY + by.height * step / steps)
+                    if (hostOs.isMacOS) {
+                        // The first move only starts the resize: macOS 27 never applies it to the window, and older
+                        // versions hold it back until the mouse moves further. So move the mouse one point at a time in
+                        // the opposite direction until the window resizes, and see how far behind the mouse it is.
+                        val direction = Dimension(by.width.sign, by.height.sign)
+                        val initialSize = window.size
+                        var preSteps = 0
+                        while (window.size == initialSize) {
+                            check(preSteps < 20) { "Dragging the window's corner doesn't resize it" }
+                            preSteps += 1
+                            robot.mouseMove(startX - preSteps * direction.width, startY - preSteps * direction.height)
+                            withTimeoutOrNull(200.milliseconds) {
+                                while (window.size == initialSize) delay(10.milliseconds)
+                            }
+                        }
+                        // Let the window handle the moves it hasn't handled yet
+                        delay(200.milliseconds)
+
+                        // Move the mouse further by the distance the window is behind it, to get the window to the
+                        // same place
+                        by.width += -preSteps * direction.width - (window.width - initialSize.width)
+                        by.height += -preSteps * direction.height - (window.height - initialSize.height)
+                    }
+
+                    repeat(steps) { step ->
+                        robot.mouseMove(
+                            startX + by.width * (step + 1) / steps,
+                            startY + by.height * (step + 1) / steps
+                        )
                     }
                 } finally {
                     robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
@@ -406,31 +434,14 @@ class SkiaLayerTest {
 
         // Everything is divisible by 24, to avoid rounding due to screen scaling
         val initialContentSize = Dimension(480, 240)
-        val growBy = Dimension(120, 96)
-        val finalContentSize = Dimension(
-            initialContentSize.width + growBy.width,
-            initialContentSize.height + growBy.height
-        )
+        val offset = Dimension(120, 96)
 
         val window = UiTestWindow()
-        val renderer = BorderRenderer(window.layer, borderThickness = 40, borderColor = Color.RED)
-        try {
-            window.setLocation(200, 200)
-            window.layer.renderDelegate = renderer
+        fun validateWindowSize(expectedSize: Dimension) {
+            assertEquals("The final layer's size is incorrect", expectedSize, window.layer.size)
+        }
 
-            window.layer.preferredSize = initialContentSize
-            window.pack()
-            window.isVisible = true
-            delay(200.milliseconds)
-            assertEquals("The window didn't pack to the requested content size", initialContentSize, window.layer.size)
-
-            dragBottomRightCorner(window, by = growBy)
-            delay(200.milliseconds)
-
-            assertEquals("The drag didn't resize the content as requested", finalContentSize, window.layer.size)
-            assertEquals("The final layer's size is incorrect", finalContentSize, window.layer.size)
-
-            // Screenshot the window content
+        fun validateScreenshot(name: String) {
             val screenshotRect = Rectangle(window.locationOnScreen, window.size).apply {
                 fun shrink(left: Int, top: Int, right: Int, bottom: Int) {
                     x += left
@@ -444,7 +455,36 @@ class SkiaLayerTest {
                 // Exclude corners, which can be round and show through pixels that don't belong to us
                 shrink(0, 20, 0, 20)
             }
-            screenshots.assert(screenshotRect)
+            screenshots.assert(screenshotRect, name)
+        }
+
+        val renderer = BorderRenderer(window.layer, borderThickness = 40, borderColor = Color.RED)
+        try {
+            window.setLocation(200, 200)
+            window.layer.renderDelegate = renderer
+
+            window.layer.preferredSize = initialContentSize
+            window.pack()
+            window.isVisible = true
+            delay(200.milliseconds)
+            assertEquals("The window didn't pack to the requested content size", initialContentSize, window.layer.size)
+
+            // Drag to grow
+            dragBottomRightCorner(window, by = Dimension(offset))
+            delay(200.milliseconds)
+            validateWindowSize(
+                Dimension(
+                    initialContentSize.width + offset.width,
+                    initialContentSize.height + offset.height
+                )
+            )
+            validateScreenshot("grown")
+
+            // Drag back to original size
+            dragBottomRightCorner(window, by = Dimension(-offset.width, -offset.height))
+            delay(200.milliseconds)
+            validateWindowSize(initialContentSize)
+            validateScreenshot("shrunk")
 
             assertRenderApiFor(window.layer)
         } finally {
