@@ -13,15 +13,16 @@
 /// takes no CA lock and cannot block.
 @property (atomic) BOOL liveResizing;
 
+/// True while a live-resize frame is being drawn. Accessed only on the AppKit main thread.
+@property (nonatomic) BOOL drawingLiveResizeFrame;
+
 @end
 
 @interface MetalDevice : NSObject {
 @public
-    /// Coalesces animation-driven resize frames onto the AppKit main thread: at most one is in flight
-    /// at a time. Owned entirely by scheduleFrameOnAppKitThread (test-and-set to dispatch, cleared
-    /// unconditionally at the start of the dispatched block). Zero-inits to false. atomic_bool (not a
-    /// @property) so the schedule side can do a single race-free atomic_exchange; scheduling can come
-    /// from both the EDT and the main thread.
+    /// Whether an animation-driven frame should be drawn on the AppKit main thread during a live resize.
+    /// Set by scheduleFrameOnAppKitThread; cleared by liveResizeFrameObserver right before it draws the frame.
+    /// Zero-inits to false. Atomic because scheduling can come from both the EDT and the main thread.
     atomic_bool frameOnAppKitThreadScheduled;
 }
 
@@ -34,6 +35,8 @@
 @property (strong) id<NSObject> occlusionObserver;
 @property (strong) id<NSObject> liveResizeStartObserver;
 @property (strong) id<NSObject> liveResizeEndObserver;
+/// CFRunLoopObserver that draws the frames requested by scheduleFrameOnAppKitThread. Exists only during a live resize.
+@property (strong) id liveResizeFrameObserver;
 
 @end
 

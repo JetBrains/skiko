@@ -340,8 +340,8 @@ internal class MetalRenderer(
     private external fun setContentScale(device: Long, contentScale: Float)
 
     /**
-     * Hops to the AppKit main thread (main dispatch queue) and calls back into [drawFrameWhileLiveResizing] with
-     * the layer's current pixel size. Used to drive frames through the single main-thread presenter during
+     * Makes the AppKit main thread call back into [drawFrameWhileLiveResizing] with the layer's current pixel size,
+     * once it has no more events to handle. Used to drive frames through the single main-thread presenter during
      * a live resize.
      */
     private external fun scheduleFrameOnAppKitThread(device: Long)
