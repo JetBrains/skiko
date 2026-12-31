@@ -223,7 +223,7 @@ fun SkikoProjectContext.compileNativeBridgesTask(
         }
         flags.addAll(compilerFlags(os, arch, TargetEnv.NATIVE))
 
-        val srcDirs = projectDirs("src/commonMain/cpp/common", "src/nativeNativeJs/cpp", "src/nativeJsMain/cpp") +
+        val srcDirs = projectDirs("src/commonMain/cpp/common", "src/nativeJsMain/cpp") +
                 if (skiko.includeTestHelpers) projectDirs("src/nativeJsTest/cpp") else emptyList()
         sourceRoots.set(srcDirs)
 

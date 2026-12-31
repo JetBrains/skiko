@@ -14,6 +14,8 @@ import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 import org.jetbrains.skiko.build.configuration.WasmImportsGeneratorCompilerPluginSupportPlugin
 import org.jetbrains.skiko.build.configuration.WasmImportsGeneratorForTestCompilerPluginSupportPlugin
+import org.jetbrains.skiko.build.configuration.configureAndroidDeviceTest
+import org.jetbrains.skiko.build.configuration.configureAndroidTestInputs
 import org.jetbrains.skiko.build.configuration.configureGenerateSymbolsList
 import org.jetbrains.skiko.build.configuration.configureIOSTestsWithMetal
 import org.jetbrains.skiko.build.configuration.configureKotlinCompilerOptions
@@ -62,6 +64,7 @@ import org.jetbrains.skiko.build.dependencies.registerAdditionalLibraries
 import org.jetbrains.skiko.build.publishing.declarePublications
 import org.jetbrains.skiko.build.utils.Arch
 import org.jetbrains.skiko.build.utils.OS
+import org.jetbrains.skiko.build.utils.SkiaBuildType
 import org.jetbrains.skiko.build.utils.SkikoArtifacts
 import org.jetbrains.skiko.build.utils.SkikoProperties
 import org.jetbrains.skiko.build.utils.hostOs
@@ -115,6 +118,9 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
         jvm {
             macos {
                 staticSkiaLibs("piex", "dng_sdk")
+                if (buildType == SkiaBuildType.DEBUG) {
+                    staticSkiaLibs("allocator_base")
+                }
                 linkFlags("-lobjc")
                 frameworks(
                     "AppKit",
@@ -153,6 +159,7 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
             android {
                 // Hack to fix problem with linker not always finding certain declarations.
                 directStaticSkiaLibs("skia")
+                staticSkiaLibs("raw_ptr", "allocator_core", "allocator_base")
             }
         }
         native {
@@ -215,7 +222,7 @@ val coreDependencies: SkikoDependencyScope.() -> Unit = {
                 "-s", "MODULARIZE=1",
                 "-s", "EXPORT_ES6=1",
                 "-s", "EXPORT_NAME=loadSkikoWASM",
-                "-s", "EXPORTED_RUNTIME_METHODS=\"[GL, wasmExports, loadDynamicLibrary, LDSO, HEAPU8]\"",
+                "-s", "EXPORTED_RUNTIME_METHODS=\"[GL, wasmExports, loadWebAssemblyModule, preloadedWasm, loadDynamicLibrary, LDSO, HEAPU8]\"",
                 "-s", "STACK_SIZE=1048576", // 1 MB
                 "--bind",
             )
@@ -275,7 +282,7 @@ kotlin {
             compileSdk = 35
             minSdk = 24
             withJava()
-            withHostTest {}
+            configureAndroidDeviceTest()
         }
     }
 
@@ -408,7 +415,7 @@ kotlin {
 
     skikoProjectContext.webTestSourceSet?.apply {
         resources.srcDirs(
-            tasks.named("optimizeWasm"), wasmImports
+            tasks.named("optimizeWasm"), wasmImports, project(":test-utils").file("src/commonMain/resources")
         )
     }
 
@@ -437,6 +444,7 @@ if (supportAwt) {
 
 
 if (supportAndroid) {
+    skikoProjectContext.configureAndroidTestInputs()
     val os = OS.Android
     kotlin.targets.getByName("android").generateVersion(os, Arch.Arm64, skiko)
     val skikoAndroidArtifact by project.tasks.registering(Jar::class) {

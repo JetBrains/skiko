@@ -3,9 +3,6 @@ name: Skiko Tests
 on:
   workflow_call: # Allow being called by other workflows
 
-# TODO: Set up Android tests
-# Some tests can fail on Android while passing in other JVM targets.
-# Example: https://github.com/JetBrains/skiko/pull/1211
 jobs:
   macos:
     name: 'macOS (${{ matrix.os }})'
@@ -163,6 +160,61 @@ jobs:
           path: |
             ./skiko/**/build/reports/tests
           retention-days: 5
+
+  android:
+    name: 'Android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        name: 'Check out code'
+
+      - uses: actions/setup-java@v6
+        name: 'Setup JDK 21'
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+
+      - uses: ./.github/actions/setup-prerequisites
+        name: 'Setup Prerequisites'
+
+      - name: Enable KVM group perms
+        # Source: https://github.com/android/platform-samples/blob/main/.github/workflows/build.yml
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls /dev/kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        name: 'Run Android Tests'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: >-
+            ./gradlew -p skiko --no-daemon --stacktrace --continue
+            '-Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G'
+            -Pskiko.android.enabled=true
+            connectedAndroidDeviceTest
+
+      - uses: actions/upload-artifact@v7
+        name: 'Upload Test Results'
+        if: failure()
+        with:
+          name: test-reports-android
+          path: |
+            ./skiko/**/build/reports/androidTests
+            ./skiko/**/build/outputs/androidTest-results
+          retention-days: 5
+
+      - uses: test-summary/action@v2
+        name: 'Test Summary'
+        if: always()
+        with:
+          paths: |
+            ./skiko/**/build/outputs/androidTest-results/**/TEST-*.xml
 
   linux-amd64:
     name: 'Linux (x64)'

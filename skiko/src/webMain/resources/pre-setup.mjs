@@ -13,15 +13,43 @@ export const registerSkikoWasmReadyCallback = (callback) => {
 
 const extensionLoadPromises = new Map();
 
+const compileSkikoExtension = async (extensionPath) => {
+    // The D8 shell uses file readers instead of fetch, just like Emscripten's loader.
+    if (typeof fetch !== "function") {
+        const binary = typeof readbuffer === "function" ? readbuffer(extensionPath) : read(extensionPath, "binary");
+        return WebAssembly.compile(binary);
+    }
+    const response = await fetch(extensionPath, { credentials: "same-origin" });
+    if (!response.ok) {
+        throw new Error(`Failed to load Skiko extension ${extensionPath}: ${response.status}`);
+    }
+    if (typeof WebAssembly.compileStreaming === "function") {
+        try {
+            return await WebAssembly.compileStreaming(response.clone());
+        } catch (_) {
+            // Some servers do not serve Wasm with the application/wasm MIME type.
+        }
+    }
+    return WebAssembly.compile(await response.arrayBuffer());
+};
+
 export const loadSkikoExtension = (extensionPath) => {
     if (extensionLoadPromises.has(extensionPath)) return extensionLoadPromises.get(extensionPath);
-    const loadPromise = awaitSkikoCore.then(async (module) => {
-        await module.loadDynamicLibrary(extensionPath, {
+    // Fetch and compile in parallel with the core; only linking needs its memory and imports.
+    const loadPromise = Promise.all([awaitSkikoCore, compileSkikoExtension(extensionPath)]).then(async ([module, compiledModule]) => {
+        const flags = {
             loadAsync: true,
             global: true,
             nodelete: true,
             nodeJS: false
-        });
+        };
+        module.preloadedWasm[extensionPath] = await module.loadWebAssemblyModule(compiledModule, flags, extensionPath);
+        try {
+            // Let Emscripten register the preloaded exports and merge their symbols as usual.
+            await module.loadDynamicLibrary(extensionPath, flags);
+        } finally {
+            delete module.preloadedWasm[extensionPath];
+        }
 
         const sideModuleExports = module.LDSO.loadedLibsByName[extensionPath].exports;
         Object.assign(loadedWasm._, sideModuleExports);

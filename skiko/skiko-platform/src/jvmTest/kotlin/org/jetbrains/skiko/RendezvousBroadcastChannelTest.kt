@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class RendezvousBroadcastChannelTest {
     @Test(timeout = 5000)
-    fun `receive, send`() {
+    fun receiveThenSend() {
         var actualValue = -1
 
         val channel = RendezvousBroadcastChannel<Int>()
@@ -29,7 +29,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test(timeout = 5000)
-    fun `send, receive`() {
+    fun sendThenReceive() {
         var actualValue = -1
 
         val channel = RendezvousBroadcastChannel<Int>()
@@ -48,7 +48,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test(timeout = 5000)
-    fun `send when there is multiple receivers`() {
+    fun sendWhenThereIsMultipleReceivers() {
         val actualValues = mutableListOf<Int>()
 
         val channel = RendezvousBroadcastChannel<Int>()
@@ -69,7 +69,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test(timeout = 30000)
-    fun `multithreading sending and receiving should not cause deadlock`() {
+    fun multithreadingSendingAndReceivingShouldNotCauseDeadlock() {
         val channel = RendezvousBroadcastChannel<Int>()
 
         runBlocking {
@@ -93,7 +93,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test
-    fun `first send should not end if there is no received value`() {
+    fun firstSendShouldNotEndIfThereIsNoReceivedValue() {
         var isExceptionThrown = false
         val channel = RendezvousBroadcastChannel<Int>()
         runBlocking {
@@ -110,7 +110,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test
-    fun `second send should not end if there is no second received value`() {
+    fun secondSendShouldNotEndIfThereIsNoSecondReceivedValue() {
         var isExceptionThrown = false
         val channel = RendezvousBroadcastChannel<Int>()
         runBlocking {
@@ -134,7 +134,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test
-    fun `first receive should not end if there is no received value`() {
+    fun firstReceiveShouldNotEndIfThereIsNoReceivedValue() {
         var isExceptionThrown = false
         val channel = RendezvousBroadcastChannel<Int>()
         runBlocking {
@@ -151,7 +151,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test
-    fun `second receive should not end if there is no second received value`() {
+    fun secondReceiveShouldNotEndIfThereIsNoSecondReceivedValue() {
         var isExceptionThrown = false
         val channel = RendezvousBroadcastChannel<Int>()
         runBlocking {
@@ -175,7 +175,7 @@ class RendezvousBroadcastChannelTest {
     }
 
     @Test
-    fun `produce values, consume from multiple coroutines`() = runTest {
+    fun produceValuesAndConsumeFromMultipleCoroutines() = runTest {
 
         val frames1 = mutableListOf<Int>()
         val frames2 = mutableListOf<Int>()

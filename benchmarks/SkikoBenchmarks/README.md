@@ -28,15 +28,23 @@ text_blob_draw_gpu      positioned glyph blob drawing on a GPU surface
 ## Run Against a Maven Artifact
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web version=<skiko-version>
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm version=<skiko-version>
 ```
 
 This follows the Compose benchmark flow: Gradle starts a local result server, starts the wasm
 browser benchmark app, waits for the browser to POST the completed report, and archives the result to:
 
 ```text
-benchmarks/SkikoBenchmarks/build/benchmarks/archive/web/<skiko-version>_run1/skiko-wasm.json
+benchmarks/SkikoBenchmarks/build/benchmarks/archive/wasm/<skiko-version>_run1/skiko-wasm.json
 ```
+
+The Kotlin/JS browser target uses the same flow and can be run separately:
+
+```bash
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts js version=<skiko-version>
+```
+
+Its results are archived under `benchmarks/SkikoBenchmarks/build/benchmarks/archive/js/`.
 
 Use any resolvable Skiko Maven version. The version is required; the benchmark
 project intentionally has no default Skiko artifact version.
@@ -44,8 +52,10 @@ project intentionally has no default Skiko artifact version.
 You can also run the Gradle convenience task:
 
 ```bash
-./gradlew -p benchmarks/SkikoBenchmarks runBrowserAndSaveStats -Pskiko.version=<skiko-version>
+./gradlew -p benchmarks/SkikoBenchmarks runWasmBrowserAndSaveStats -Pskiko.version=<skiko-version>
 ```
+
+For the Kotlin/JS target, use `runJsBrowserAndSaveStats` instead.
 
 JVM can be run with:
 
@@ -66,7 +76,7 @@ GPU benchmarks run through Metal.
 Additional arguments:
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web version=<skiko-version> runs=3 benchmarks=rect_grid_draw,path_parse_and_draw
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm version=<skiko-version> runs=3 benchmarks=rect_grid_draw,path_parse_and_draw
 ```
 
 Each run prints a compact table to stdout and archives one JSON file per benchmark.
@@ -77,56 +87,98 @@ Skiko benchmarks support the same `modes=` argument shape as Compose, with modes
 that make sense for synchronous Skia operations:
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web \
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm \
     version=<skiko-version> \
-    modes=SIMPLE,STARTUP
+    modes=simple,startup
 ```
 
 Supported modes:
 
 ```text
-SIMPLE            warmed repeated operation timing; default mode
-STARTUP           first operation timing with no warmup
+simple            warmed repeated operation timing; default mode
+startup           first operation timing with no warmup
 ```
+
+## Writing Benchmarks
+
+Each `BenchmarkCase.operation` is called repeatedly (warmups plus measured iterations), so it
+should only contain the work the benchmark claims to measure:
+
+- Build expensive, immutable inputs (source images, filters, fonts, text blobs, laid-out
+  paragraphs) in a `BenchmarkFixture`. The fixture is created on the first `operation()` call,
+  so `simple` excludes it (it happens during warmups) and `startup` includes it as a first-use cost.
+- Release the fixture in `BenchmarkCase.tearDown`, before `GpuBenchmarkSurfaceProvider.close()`
+  for GPU cases. Raster and GPU variants in one file can share a fixture, because `close()` is
+  idempotent and the next `get()` recreates it.
+- Close every Skia object that is created inside `operation()` in the same iteration (`use` or
+  `try/finally`), so results do not depend on GC or finalizer timing.
+- Keep checksums deterministic: do not use `hashCode()` or `uniqueId` of native wrappers.
+
+Text benchmarks must use `BenchmarkFonts` instead of `Font(null, ...)`, which resolves to an
+empty typeface and draws nothing. `BenchmarkFonts` provides JetBrains Mono Regular from
+`fonts/` (OFL, see `fonts/OFL.txt`). The `generateBenchmarkFontData` Gradle task embeds the font
+into generated common sources, so it is available synchronously and identically on every target.
+Use `BenchmarkFonts.font(size)` together with `Font.getStringGlyphs` or `BenchmarkFonts.textBlob`
+for glyph blobs, and `BenchmarkFonts.paragraphFontCollection()` with
+`BenchmarkFonts.paragraphStyle(size)` for paragraphs. The paragraph collection falls back to
+`FontMgr.default` for scripts that the bundled font does not cover (CJK, Arabic, emoji). On web
+that fallback only provides Roboto, so such glyphs may render as missing-glyph boxes there.
+
+Results recorded before text benchmarks switched to the bundled font, and before setup moved
+into fixtures, are not comparable with newer results. Text benchmarks now draw real glyphs, so
+they get slower. Benchmarks that used to rebuild their inputs in every iteration get much faster
+in `simple`.
 
 ## Compare Artifacts
 
+The compared targets are the product of the `version` and `platform` lists
+(platforms: `wasm`, `js`, `jvm`, `macos`), each taking one or two comma-separated values:
+
+```text
+version=A platform=wasm        A vs the current checkout, both on wasm
+version=A,B platform=wasm      A vs B on wasm (regression comparison)
+version=X platform=js,wasm     X on js vs X on wasm (cross-target comparison)
+version=A,B platform=js,wasm   all four combinations: a version comparison per
+                               platform and a platform comparison per version
+```
+
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<old-skiko-version> \
-    v2=<new-skiko-version> \
-    platform=web \
+    version=<old-skiko-version>,<new-skiko-version> \
+    platform=wasm \
     runs=3 \
-    modes=SIMPLE \
+    modes=simple \
     metric=average
 ```
 
-If `v2` is omitted, the comparison target is the current checkout using the
-composite build path:
+The script runs missing benchmark data, reads archived JSON reports, and prints a stdout
+table with the selected timing metric, the difference between the targets, and status.
+`metric=average` is the default; `metric=median` and `metric=min` compare by `medianMillis`
+and `minMillis`.
+`skipExisting=true` reuses archived runs:
 
 ```bash
 ./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<published-skiko-version> \
-    platform=web \
-    runs=3 \
-    modes=SIMPLE,STARTUP
-```
-
-The comparison script runs missing benchmark data, reads archived JSON reports, and prints a
-stdout table with the selected timing metric, percentage difference, and status.
-`metric=average` is the default. Use `metric=median` to compare by `medianMillis`.
-
-To reuse existing archives:
-
-```bash
-./benchmarks/SkikoBenchmarks/compare_benchmarks.main.kts \
-    v1=<old-skiko-version> \
-    v2=<new-skiko-version> \
-    platform=web \
-    runs=3 \
+    version=<old-skiko-version>,<new-skiko-version> \
+    platform=wasm \
     metric=median \
     skipExisting=true
 ```
+
+Runs of all targets are interleaved (run 1 of every target, then run 2 of every target,
+...) so machine drift cannot systematically bias one side. The Status column applies to
+every row: `++` when the second target is more than 5% faster, `--` when it is more than
+5% slower, `~~` when the targets are within 5% of each other. When the platforms differ,
+the Diff column reports the ratio of the second target's time to the first (`2.31`
+means the second target took 2.31 times as long), and a summary line counts on how many
+benchmarks each platform was faster.
+
+Artifact sizes are read from `artifact-size.txt`, which `run_benchmarks.main.kts` records
+in each archived run directory at run time. When an archive has no recorded size — jvm
+runs resolve the skiko jar through Gradle without a local copy, and older archives
+predate size recording — the legend falls back to the published artifact in mavenLocal.
+Results are archived per target, so `skipExisting=true` reuses one target's existing runs
+even if the other target still needs to run.
 
 To search for a degradation across versions:
 
@@ -134,13 +186,13 @@ To search for a degradation across versions:
 ./benchmarks/SkikoBenchmarks/find_degradation.main.kts \
     benchmarks=rect_grid_draw \
     versions=versions.txt \
-    platform=web
+    platform=wasm
 ```
 
 ## Run Against the Current Checkout
 
 ```bash
-./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts web \
+./benchmarks/SkikoBenchmarks/run_benchmarks.main.kts wasm \
     version=<version-label> \
     composite=true
 ```

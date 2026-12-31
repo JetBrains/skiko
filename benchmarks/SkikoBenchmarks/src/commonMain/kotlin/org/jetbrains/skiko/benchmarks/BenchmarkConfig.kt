@@ -10,7 +10,7 @@ enum class BenchmarkMode(val argumentName: String, val resultSuffix: String?) {
      * Warmup calls run before the measured iterations, so one-time setup such as lazy GPU provider
      * initialization happens outside the reported timing.
      */
-    SIMPLE("SIMPLE", null),
+    SIMPLE("simple", null),
 
     /**
      * Measures the first operation only, without warmups.
@@ -18,7 +18,7 @@ enum class BenchmarkMode(val argumentName: String, val resultSuffix: String?) {
      * This mode includes first-use costs, including lazy GPU provider initialization, when they are
      * needed by the benchmark operation.
      */
-    STARTUP("STARTUP", "startup");
+    STARTUP("startup", "startup");
 
     companion object {
         fun parseModes(value: String?): Set<BenchmarkMode> {
@@ -56,7 +56,7 @@ data class BenchmarkConfig(
                     ?.map { it.trim() }
                     ?.filter { it.isNotEmpty() }
                     ?.toSet(),
-                versionInfo = args.valueFor("versionInfo"),
+                versionInfo = versionInfoFrom(args),
                 warmupsOverride = args.valueFor("warmupCount")?.toInt(),
                 iterationsOverride = args.valueFor("iterationCount")?.toInt()
                     ?: args.valueFor("frameCount")?.toInt(),
@@ -66,3 +66,12 @@ data class BenchmarkConfig(
 
 fun Iterable<String>.valueFor(key: String): String? =
     firstOrNull { it.startsWith("$key=", ignoreCase = true) }?.substringAfter("=")
+
+// The report label: "<version>_run<N>" when driven by run_benchmarks.main.kts, plain "<version>"
+// for manual runs without a run number. Nothing parses the label back; the archive directory
+// name is computed from version and run separately by the scripts.
+private fun versionInfoFrom(args: Iterable<String>): String? {
+    val version = args.valueFor("version") ?: return null
+    val run = args.valueFor("run") ?: return version
+    return "${version}_run$run"
+}

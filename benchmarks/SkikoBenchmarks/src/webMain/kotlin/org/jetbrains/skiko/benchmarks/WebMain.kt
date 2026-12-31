@@ -14,7 +14,7 @@ fun main() {
         val config = BenchmarkConfig.fromArgs(args)
         status?.textContent = "Running benchmarks..."
         val report = SkikoBenchmarkSuite.run(
-            platform = "web",
+            platform = webBenchmarkPlatform,
             config = config,
         )
         report.prettyPrint()
@@ -28,7 +28,7 @@ fun main() {
                 postBenchmarkResult(
                     serverUrl,
                     result.name,
-                    result.toReportJson(platform = "web", versionInfo = config.versionInfo),
+                    result.toReportJson(platform = webBenchmarkPlatform, versionInfo = config.versionInfo),
                     serverToken
                 )
             }
@@ -39,6 +39,8 @@ fun main() {
     }
 }
 
+// Each query parameter except `platform` is one benchmark argument: modes=simple in the URL
+// becomes the "modes=simple" argument string. `platform` only labels the page.
 private fun runArgs(): List<String> {
     val query = window.location.search.removePrefix("?")
     if (query.isBlank()) return emptyList()
@@ -47,10 +49,12 @@ private fun runArgs(): List<String> {
         .split("&")
         .mapNotNull { part ->
             val keyValue = part.split("=", limit = 2)
-            if (keyValue.size == 2 && keyValue[0].startsWith("arg")) {
-                decodeUrlComponent(keyValue[1])
+            val key = decodeUrlComponent(keyValue[0])
+            if (key == "platform") return@mapNotNull null
+            if (keyValue.size == 2) {
+                "$key=${decodeUrlComponent(keyValue[1])}"
             } else {
-                null
+                key
             }
         }
 }
@@ -60,3 +64,5 @@ internal expect fun postBenchmarkResult(url: String, name: String, report: Strin
 internal expect fun stopBenchmarkServer(url: String, token: String)
 
 internal expect fun decodeUrlComponent(value: String): String
+
+internal expect val webBenchmarkPlatform: String

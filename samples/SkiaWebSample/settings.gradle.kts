@@ -26,6 +26,7 @@ dependencyResolutionManagement {
             library("skiko", "org.jetbrains.skiko", "skiko").versionRef("skiko")
             library("skiko-ganesh", "org.jetbrains.skiko", "skiko-ganesh").versionRef("skiko")
             library("skiko-platform", "org.jetbrains.skiko", "skiko-platform").versionRef("skiko")
+            library("skiko-skottie", "org.jetbrains.skiko", "skiko-skottie").versionRef("skiko")
             library("browser", "org.jetbrains.kotlinx", "kotlinx-browser").versionRef("kotlinxBrowser")
         }
     }
@@ -43,6 +44,7 @@ if (extra.properties.getOrDefault("skiko.composite.build", "") == "1") {
             substitute(module("org.jetbrains.skiko:skiko")).using(project(":"))
             substitute(module("org.jetbrains.skiko:skiko-ganesh")).using(project(":skiko-ganesh"))
             substitute(module("org.jetbrains.skiko:skiko-platform")).using(project(":skiko-platform"))
+            substitute(module("org.jetbrains.skiko:skiko-skottie")).using(project(":skiko-skottie"))
         }
     }
 }

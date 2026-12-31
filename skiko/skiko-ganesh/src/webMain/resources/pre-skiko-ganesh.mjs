@@ -18,6 +18,8 @@ const ensureGaneshLoaded = () => {
     return ganeshLoadPromise;
 };
 
+// Start loading at module import. The ready callback below observes any loading failure.
+ensureGaneshLoaded().catch(() => {});
 registerSkikoWasmReadyCallback(() => ensureGaneshLoaded());
 
 const isSideModuleLoaded = () => ganeshLoaded;

@@ -3,6 +3,7 @@ package org.jetbrains.skia
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skia.paragraph.TypefaceFontProvider
 import org.jetbrains.skia.tests.makeFromResource
+import org.jetbrains.skiko.resourcePath
 import org.jetbrains.skiko.tests.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,7 +107,7 @@ class FontMgrTest {
     @SkipWasmTarget
     @SkipNativeTarget
     fun makeFromDataTest() {
-        makeFromFileName("src/commonTest/resources/fonts/JetBrainsMono-Italic.ttf").use { data ->
+        makeFromFileName(resourcePath("fonts/JetBrainsMono-Italic.ttf")).use { data ->
             FontMgr.default.makeFromData(data)!!.use { typeFace ->
                 assertEquals("JetBrains Mono", typeFace.familyName)
                 assertEquals(FontStyle.ITALIC, typeFace.fontStyle)

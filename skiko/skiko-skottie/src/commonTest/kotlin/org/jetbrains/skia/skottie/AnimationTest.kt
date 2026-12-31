@@ -10,7 +10,6 @@ import org.jetbrains.skia.Typeface
 import org.jetbrains.skia.impl.use
 import org.jetbrains.skia.paragraph.TypefaceFontProvider
 import org.jetbrains.skia.tests.makeFromResource
-import org.jetbrains.skiko.kotlinBackend
 import org.jetbrains.skiko.tests.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,9 +81,8 @@ class AnimationTest {
 
     @Test
     fun replacingFontManagerChangesRenderedText() = runTest {
-        val fontPath = if (kotlinBackend.isWeb()) "./fonts/" else "../../../../src/commonTest/resources/fonts/"
-        Typeface.makeFromResource(fontPath + "Inter-Hinted-Regular.ttf").use { inter ->
-            Typeface.makeFromResource(fontPath + "JetBrainsMono-Regular.ttf").use { mono ->
+        Typeface.makeFromResource("./fonts/Inter-Hinted-Regular.ttf").use { inter ->
+            Typeface.makeFromResource("./fonts/JetBrainsMono-Regular.ttf").use { mono ->
                 TypefaceFontProvider().use { interManager ->
                     TypefaceFontProvider().use { monoManager ->
                         interManager.registerTypeface(inter, "AnimationTestFont")
