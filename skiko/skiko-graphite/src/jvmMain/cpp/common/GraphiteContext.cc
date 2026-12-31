@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <vector>
+#include "jni_helpers.h"
 
 #include "GraphiteImageProvider.hh"
 #include "include/gpu/graphite/BackendSemaphore.h"
@@ -50,11 +51,10 @@ Java_org_jetbrains_skia_gpu_graphite_GraphiteContextKt__1nMakeVulkan(
         jlong queuePtr, jint graphicsQueueIndex, jint maxApiVersion) {
 #if defined(SK_VULKAN)
     skgpu::VulkanBackendContext backendContext{};
-    backendContext.fInstance = reinterpret_cast<VkInstance>(static_cast<uintptr_t>(instancePtr));
-    backendContext.fPhysicalDevice =
-            reinterpret_cast<VkPhysicalDevice>(static_cast<uintptr_t>(physicalDevicePtr));
-    backendContext.fDevice = reinterpret_cast<VkDevice>(static_cast<uintptr_t>(devicePtr));
-    backendContext.fQueue = reinterpret_cast<VkQueue>(static_cast<uintptr_t>(queuePtr));
+    backendContext.fInstance = fromJavaHandle<VkInstance>(instancePtr);
+    backendContext.fPhysicalDevice = fromJavaHandle<VkPhysicalDevice>(physicalDevicePtr);
+    backendContext.fDevice = fromJavaHandle<VkDevice>(devicePtr);
+    backendContext.fQueue = fromJavaHandle<VkQueue>(queuePtr);
     backendContext.fGraphicsQueueIndex = graphicsQueueIndex;
     backendContext.fMaxAPIVersion = maxApiVersion;
     backendContext.fGetProc = skikoVulkanGetProc();

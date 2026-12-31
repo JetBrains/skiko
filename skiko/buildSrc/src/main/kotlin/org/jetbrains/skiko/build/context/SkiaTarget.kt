@@ -16,6 +16,7 @@ enum class SkiaTarget(
 
     private val Arch.gradleProperty: String
         get() = when (this) {
+            Arch.X86 -> "x86"
             Arch.X64 -> "x64"
             Arch.Arm64 -> "arm64"
             Arch.Wasm -> "wasm"
@@ -23,17 +24,18 @@ enum class SkiaTarget(
 
     private val Arch.titleCase: String
         get() = when (this) {
+            Arch.X86 -> "X86"
             Arch.X64 -> "X64"
             Arch.Arm64 -> "Arm64"
             Arch.Wasm -> "Wasm"
         }
 
-    fun machines(hostArch: Arch): List<Arch> = when (this) {
+    fun machines(hostArch: Arch, targetArch: Arch = hostArch): List<Arch> = when (this) {
         IOS -> listOf(if (hostArch == Arch.Arm64) Arch.Arm64 else Arch.X64)
         IOS_SIM -> listOf(if (hostArch == Arch.Arm64) Arch.Arm64 else Arch.X64)
         MACOS -> if (hostArch == Arch.Arm64) listOf(Arch.Arm64, Arch.X64) else listOf(Arch.X64)
-        WINDOWS -> listOf(hostArch)
-        LINUX -> listOf(hostArch)
+        WINDOWS -> listOf(targetArch)
+        LINUX -> listOf(targetArch)
         WASM -> listOf(hostArch)
     }
 

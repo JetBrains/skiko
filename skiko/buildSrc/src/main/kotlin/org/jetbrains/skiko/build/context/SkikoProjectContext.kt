@@ -110,12 +110,12 @@ fun SkikoProjectContext.declareSkiaTasks() {
         "android" to listOf("arm64", "x64"),
         "ios" to listOf("arm64", "x64"),
         "iosSim" to listOf("arm64", "x64"),
-        "linux" to listOf("arm64", "x64"),
+        "linux" to listOf("arm64", "x64", "x86"),
         "macos" to listOf("arm64", "x64"),
         "tvos" to listOf("arm64"),
         "tvosSim" to listOf("arm64", "x64"),
         "wasm" to listOf("wasm"),
-        "windows" to listOf("arm64", "x64"),
+        "windows" to listOf("arm64", "x64", "x86"),
     ).forEach { (config, architectures) ->
         architectures.forEach { arch ->
             val taskNameSuffix = joinToTitleCamelCase(config, arch)

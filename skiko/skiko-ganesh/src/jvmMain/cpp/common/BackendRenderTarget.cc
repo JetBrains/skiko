@@ -1,5 +1,6 @@
 #include <iostream>
 #include <jni.h>
+#include "jni_helpers.h"
 #include <ganesh/gl/GrGLBackendSurface.h>
 #include "ganesh/GrBackendSurface.h"
 #ifdef SK_METAL
@@ -64,7 +65,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_jetbrains_skia_BackendRenderTargetKt
 extern "C" JNIEXPORT jlong JNICALL Java_org_jetbrains_skia_BackendRenderTargetKt__1nMakeVulkan
   (JNIEnv* env, jclass jclass, jint width, jint height, jlong imagePtr, jint imageTiling, jint imageLayout, jint format, jint imageUsageFlags, jint sampleCnt, jint levelCnt) {
     GrVkImageInfo vkInfo = {};
-    vkInfo.fImage = reinterpret_cast<VkImage>(static_cast<uintptr_t>(imagePtr));
+    vkInfo.fImage = fromJavaHandle<VkImage>(imagePtr);
     vkInfo.fImageTiling = static_cast<VkImageTiling>(imageTiling);
     vkInfo.fImageLayout = static_cast<VkImageLayout>(imageLayout);
     vkInfo.fFormat = static_cast<VkFormat>(format);
