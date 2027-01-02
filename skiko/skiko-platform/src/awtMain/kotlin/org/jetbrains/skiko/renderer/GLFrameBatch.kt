@@ -3,6 +3,7 @@ package org.jetbrains.skiko.renderer
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.skiko.FrameDispatcher
 import org.jetbrains.skiko.MainUIDispatcher
+import org.jetbrains.skiko.renderTime
 
 /**
  * The OpenGL backends draw every on-screen window from one cross-window batch per family, waiting
@@ -46,7 +47,7 @@ internal abstract class GLFrameBatch<R : AbstractOpenGLRenderer> {
 
         awaitFrameLimit()
 
-        val nanoTime = System.nanoTime()
+        val nanoTime = renderTime()
         for ((producer, _) in toRedrawVisible) {
             try {
                 producer.update(nanoTime)

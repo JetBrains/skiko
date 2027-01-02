@@ -1381,7 +1381,7 @@ class SkiaLayerTest {
     fun `needRender throttled and regular calls render and draw once`() = uiTest {
         // Check that calling both needRender(true) and needRender(false) causes only one render and one draw call
         var renderCalls = 0
-        val renderChannel = Channel<Unit>(Channel.CONFLATED)
+        val renderChannel = Channel<Long>(Channel.CONFLATED)
 
         var drawCalls = 0
         val deviceAnalytics = object : SkiaLayerAnalytics.DeviceAnalytics {
@@ -1403,9 +1403,9 @@ class SkiaLayerTest {
         val window = UiTestWindow(analytics = analytics) {
             size = Dimension(600, 600)
             location = Point(400, 400)
-            layer.renderDelegate = SkikoRenderDelegate { _, _, _, _ ->
+            layer.renderDelegate = SkikoRenderDelegate { _, _, _, time ->
                 renderCalls++
-                renderChannel.trySend(Unit)
+                renderChannel.trySend(time)
             }
             contentPane.add(layer, BorderLayout.CENTER)
         }
@@ -1436,6 +1436,14 @@ class SkiaLayerTest {
             delay(100.milliseconds)
             assertEquals("Render was called more than once on needRender(false), needRender(true)", 1, renderCalls)
             assertEquals("Draw was called more than once on needRender(true), needRender(true)", 1, drawCalls)
+
+            // SKIKO-1250: an immediate redraw must not move the frame clock backwards.
+            val before = renderChannel.tryReceive().getOrThrow()
+            window.layer.renderImmediately()
+            val immediate = renderChannel.tryReceive().getOrThrow()
+            window.layer.needRender(true)
+            val after = withTimeout(5.seconds) { renderChannel.receive() }
+            assertTrue(immediate in before..after, "Frame times: $before -> $immediate -> $after")
         } finally {
             window.dispose()
         }
