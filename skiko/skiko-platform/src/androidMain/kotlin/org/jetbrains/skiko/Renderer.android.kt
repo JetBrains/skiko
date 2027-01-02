@@ -72,7 +72,7 @@ private class SkikoSurfaceRender(private val layer: SkiaLayer, private val manag
             val bounds = Rect.makeWH(width.toFloat(), width.toFloat())
             val canvas = pictureRecorder.beginRecording(bounds)
             try {
-                it.onRender(canvas, width, height, System.nanoTime())
+                it.onRender(canvas, width, height, renderTime())
             } finally {
                 synchronized(pictureLock) {
                     picture?.instance?.close()

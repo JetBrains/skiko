@@ -49,7 +49,7 @@ internal abstract class SwingRendererBase(
             val scale = swingLayerProperties.scale
             val width = (swingLayerProperties.width * scale).toInt().coerceAtLeast(0)
             val height = (swingLayerProperties.height * scale).toInt().coerceAtLeast(0)
-            onRender(g, width, height, System.nanoTime())
+            onRender(g, width, height, renderTime())
         }
     }
 
